@@ -24,12 +24,6 @@ Each giveaway is posted once per server.
 Config lives in `data.json` (override with `DATA_FILE`).
 
 ### How does it work?
-So GOG has little in terms of API, but there's a way to *hopefully* determine when a giveway shows up:
-
-```
-https://sections.gog.com/v1/pages/2f?countryCode=US&locale=en-US&currencyCode=USD
-```
-
-This URL gives us a JSON object with all active page sections listed.
-
+So GOG has little in terms of API, but there's a way to *hopefully* determine when a giveway shows up.
+[This URL](https://sections.gog.com/v1/pages/2f?countryCode=US&locale=en-US&currencyCode=USD) gives us a JSON object with all active page sections listed.
 There is *supposedly* a `sectionType` value of `GIVEAWAY_SECTION` when one is active, which the bot attempts to read out. This is as of yet untested.
