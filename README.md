@@ -1,14 +1,14 @@
 # discord-rambler-bot
 
-Posts GOG giveaways to a Discord channel picked by server admins.
+For now, all this does is post GOG giveaways to a Discord channel picked by server admins.
 
 ## Setup
 
 1. Create an application at https://discord.com/developers/applications, add a bot, copy its token.
 2. Invite it with the `bot` and `applications.commands` scopes and these permissions:
-  - `View Channel`
-  - `Send Messages`
-  - `Embed Links`
+    - `View Channel`
+    - `Send Messages`
+    - `Embed Links`
 3. `npm install`, `cp .env.example .env`, fill in `DISCORD_TOKEN`.
 4. `npm start`
 
