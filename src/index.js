@@ -49,16 +49,34 @@ const command = new SlashCommandBuilder()
   )
   .addSubcommand((sub) => sub.setName('off').setDescription('Stop posting GOG giveaways'))
 
+// Last-resort net: log instead of letting a stray rejection kill the bot.
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err))
+
 const client = new Client({ intents: [GatewayIntentBits.Guilds] })
 
+// Without a listener, an emitted 'error' event throws and crashes the process.
+client.on(Events.Error, (err) => console.error('Discord client error:', err))
+
 client.once(Events.ClientReady, async (c) => {
-  await c.application.commands.set([command])
   console.log(`Logged in as ${c.user.tag}`)
   poll()
   setInterval(poll, POLL_MS)
+  try {
+    await c.application.commands.set([command])
+  } catch (err) {
+    console.error('Registering slash commands failed:', err)
+  }
 })
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  try {
+    await handleCommand(interaction)
+  } catch (err) {
+    console.error('Handling interaction failed:', err)
+  }
+})
+
+async function handleCommand(interaction) {
   if (!interaction.isChatInputCommand() || interaction.commandName !== command.name) return
   const reply = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral })
 
@@ -78,26 +96,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
   save()
   await reply(`GOG giveaways will be posted in ${channel}.`)
   poll() // Announce a giveaway that's already running.
-})
+}
 
 // Serialize polls so a /set during a running poll can't double-post.
 let polling = Promise.resolve()
 function poll() {
-  polling = polling.then(checkGiveaway)
+  // The catch keeps the chain alive; a rejected chain would skip every later poll.
+  polling = polling.then(checkGiveaway).catch((err) => console.error('GOG giveaway check failed:', err))
 }
 
 async function checkGiveaway() {
-  let giveaway
-  try {
-    giveaway = await fetchGiveaway()
-  } catch (err) {
-    return console.error('Fetching GOG giveaway failed:', err)
-  }
+  const giveaway = await fetchGiveaway()
   if (!giveaway) return
 
   const embed = new EmbedBuilder()
     .setColor(0x86328a)
-    .setTitle(`Free on GOG: ${giveaway.title}`)
+    .setTitle(`Free on GOG: ${giveaway.title}`.slice(0, 256))
     .setURL(giveaway.url)
     .setDescription(
       `Claim it from the [GOG homepage](https://www.gog.com/).` +

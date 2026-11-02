@@ -35,3 +35,34 @@ test('returns the giveaway product', async () => {
 test('throws on HTTP errors', async () => {
   await assert.rejects(fetchGiveaway(fakeFetch([])), /GOG request failed: 404/)
 })
+
+const withSection = (properties) => fakeFetch([
+  ['/sections/abc', { properties }],
+  ['/pages/2f?', { sections: [{ sectionType: 'GIVEAWAY_SECTION', sectionId: 'abc' }] }],
+])
+
+test('throws when the page has no sections list', async () => {
+  await assert.rejects(fetchGiveaway(fakeFetch([['/pages/2f?', {}]])), /no sections list/)
+})
+
+test('throws on an unrecognized giveaway section', async () => {
+  const product = { id: '42', title: 'Some Game', slug: 'some_game' }
+  for (const properties of [
+    {},
+    { product: { ...product, title: undefined } },
+    { product: { ...product, slug: '' } },
+    { product: { ...product, id: undefined } },
+    { product, endDate: 'not a date' },
+  ]) {
+    await assert.rejects(fetchGiveaway(withSection(properties)), /Unrecognized GOG giveaway section/)
+  }
+})
+
+test('normalizes or drops unusable cover images', async () => {
+  const giveaway = async (coverHorizontal) =>
+    fetchGiveaway(withSection({ product: { id: 1, title: 'T', slug: 's', coverHorizontal } }))
+  assert.equal((await giveaway('//img/x.png')).image, 'https://img/x.png')
+  assert.equal((await giveaway('/relative.png')).image, null)
+  assert.equal((await giveaway(undefined)).image, null)
+  assert.equal((await giveaway(undefined)).endDate, null)
+})

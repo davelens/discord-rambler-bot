@@ -1,28 +1,54 @@
 // Page paths are hex-encoded: "/" is "2f".
 const BASE = 'https://sections.gog.com/v1/pages/2f'
 const QUERY = '?countryCode=US&locale=en-US&currencyCode=USD'
+const TIMEOUT_MS = 30_000
 
 async function getJson(fetchFn, url) {
-  const res = await fetchFn(url)
+  // A hung request would stall every later poll, since polls are serialized.
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
   if (!res.ok) throw new Error(`GOG request failed: ${res.status} ${url}`)
   return res.json()
 }
 
+const isHttpUrl = (s) => /^https?:$/.test(URL.parse(s)?.protocol)
+
+// Logged on change, so a renamed giveaway section shows up in the logs.
+let lastSectionTypes
+
 // Returns the active giveaway, or null when there is none.
+// Throws when GOG's response doesn't look like we expect.
 export async function fetchGiveaway(fetchFn = fetch) {
   const page = await getJson(fetchFn, BASE + QUERY)
-  const section = page.sections?.find((s) => s.sectionType === 'GIVEAWAY_SECTION')
+  if (!Array.isArray(page?.sections)) throw new Error('GOG page has no sections list')
+
+  const sectionTypes = page.sections.map((s) => s?.sectionType).join(', ')
+  if (sectionTypes !== lastSectionTypes) {
+    console.log(`GOG homepage sections: ${sectionTypes}`)
+    lastSectionTypes = sectionTypes
+  }
+
+  const section = page.sections.find((s) => s?.sectionType === 'GIVEAWAY_SECTION')
   if (!section) return null
 
   const { properties } = await getJson(fetchFn, `${BASE}/sections/${section.sectionId}${QUERY}`)
   const product = properties?.product
-  if (!product) return null
+  const endDate = properties?.endDate ? new Date(properties.endDate) : null
+  if (
+    product?.id == null ||
+    typeof product.title !== 'string' || !product.title ||
+    typeof product.slug !== 'string' || !product.slug ||
+    (endDate && isNaN(endDate))
+  ) {
+    throw new Error(`Unrecognized GOG giveaway section: ${JSON.stringify(properties).slice(0, 1000)}`)
+  }
 
+  // Discord's embed validation rejects anything but absolute http(s) image URLs.
+  const image = typeof product.coverHorizontal === 'string' ? product.coverHorizontal.replace(/^\/\//, 'https://') : null
   return {
     key: `${product.id}:${properties.endDate}`,
     title: product.title,
-    url: `https://www.gog.com/en/game/${product.slug}`,
-    image: product.coverHorizontal,
-    endDate: properties.endDate ? new Date(properties.endDate) : null,
+    url: `https://www.gog.com/en/game/${encodeURIComponent(product.slug)}`,
+    image: isHttpUrl(image) ? image : null,
+    endDate,
   }
 }
