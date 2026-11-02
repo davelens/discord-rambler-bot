@@ -1,0 +1,15 @@
+{
+  "name": "discord-rambler-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env src/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.0"
+  }
+}
