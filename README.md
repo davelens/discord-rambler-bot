@@ -1,6 +1,6 @@
 # discord-rambler-bot
 
-Posts free-to-keep game giveaways from GOG and Steam, and Steam free weekends, to Discord channels picked by server admins.
+Posts free-to-keep game giveaways from GOG and Steam, Steam free weekends, and a Steam event calendar to Discord channels picked by server admins.
 
 ## Setup
 
@@ -22,9 +22,12 @@ Members with `Manage Server`-permissions can run:
 - `/steam-giveaways off`: stop posting Steam giveaways
 - `/steam-free-weekends set channel:#free-weekends`: post Steam free weekends there
 - `/steam-free-weekends off`: stop posting Steam free weekends
+- `/steam-events set channel:#steam-events`: post the Steam event calendar there
+- `/steam-events off`: stop updating the Steam event calendar
 
 Polling to GOG and Steam happens every 30 minutes.
 Each giveaway is posted once per server.
+The Steam event calendar is one message per server that the bot edits when the calendar changes; pin it if you like. If you delete it, the bot posts a new one at the next change.
 Config lives in `data.json` (override with `DATA_FILE`).
 
 ### How does it work?
@@ -45,3 +48,9 @@ Steam has no API for this either, but its store search can filter on games (`cat
 Steam has no search filter for free weekends either, and SteamDB does not allow scraping.
 [This endpoint](https://api.steampowered.com/IMarketingMessagesService/GetActiveMarketingMessages/v1/?input_json=%7B%22country%22%3A%22US%22%2C%22anonymous_user%22%3Atrue%7D) returns the popups that the Steam client shows. Messages of type `14` (`k_EMarketingMessageFreeWeekend`) announce a free weekend for the app in `associated_id`.
 This is as of yet untested: it is unknown if every free weekend gets such a message. The bot logs each free weekend message in full, so compare those logs with SteamDB's `#free-weekends` channel.
+
+#### Steam event calendar
+
+Valve lists its seasonal sales, Black Friday, themed Fests and Next Fests on [Upcoming Steam Events](https://partner.steamgames.com/doc/marketing/upcoming_events), a public Steamworks page.
+The page has no API, so the bot reads the dates from its HTML. Each format (`Name | dates` headings, Fest tables, Black Friday's "From ... through ..." text) has its own parse rule. The bot logs a warning for each event with dates it cannot read; a new format on the page is not shown until the parser knows it.
+Ended events are removed from the calendar, running events are marked `(now)`.
