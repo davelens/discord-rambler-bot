@@ -12,25 +12,38 @@ import {
   time,
 } from 'discord.js'
 import { fetchGiveaway as fetchGogGiveaway } from './gog.js'
-import { fetchGiveaways as fetchSteamGiveaways } from './steam.js'
+import { fetchFreeWeekends as fetchSteamFreeWeekends, fetchGiveaways as fetchSteamGiveaways } from './steam.js'
 
 const DATA_FILE = process.env.DATA_FILE ?? 'data.json'
 const POLL_MS = 30 * 60 * 1000
 // Enough to never re-post a giveaway that is still running, small enough to keep data.json short.
 const MAX_POSTED = 50
 
+// Keys are the store names in data.json; `what` is the plural used in command texts.
 const STORES = {
   gog: {
-    label: 'GOG',
+    command: 'gog-giveaways',
+    what: 'GOG giveaways',
+    heading: 'Free on GOG',
     color: 0x86328a,
     fetch: async () => [await fetchGogGiveaway()].filter(Boolean),
     claim: 'Claim it from the [GOG homepage](https://www.gog.com/).',
   },
   steam: {
-    label: 'Steam',
+    command: 'steam-giveaways',
+    what: 'Steam giveaways',
+    heading: 'Free on Steam',
     color: 0x1b2838,
     fetch: fetchSteamGiveaways,
     claim: 'Add it to your account from its store page.',
+  },
+  'steam-free-weekends': {
+    command: 'steam-free-weekends',
+    what: 'Steam free weekends',
+    heading: 'Free weekend on Steam',
+    color: 0x1b2838,
+    fetch: fetchSteamFreeWeekends,
+    claim: 'Play it for free from its store page. You do not keep it afterwards.',
   },
 }
 
@@ -54,16 +67,16 @@ function save() {
   renameSync(`${DATA_FILE}.tmp`, DATA_FILE)
 }
 
-const commands = Object.entries(STORES).map(([store, { label }]) =>
+const commands = Object.values(STORES).map(({ command, what }) =>
   new SlashCommandBuilder()
-    .setName(`${store}-giveaways`)
-    .setDescription(`Configure ${label} giveaway announcements`)
+    .setName(command)
+    .setDescription(`Configure ${what} announcements`)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild)
     .addSubcommand((sub) =>
       sub
         .setName('set')
-        .setDescription(`Post ${label} giveaways in a channel`)
+        .setDescription(`Post ${what} in a channel`)
         .addChannelOption((opt) =>
           opt
             .setName('channel')
@@ -72,7 +85,7 @@ const commands = Object.entries(STORES).map(([store, { label }]) =>
             .setRequired(true),
         ),
     )
-    .addSubcommand((sub) => sub.setName('off').setDescription(`Stop posting ${label} giveaways`)),
+    .addSubcommand((sub) => sub.setName('off').setDescription(`Stop posting ${what}`)),
 )
 
 // Last-resort net: log instead of letting a stray rejection kill the bot.
@@ -105,15 +118,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 async function handleCommand(interaction) {
   if (!interaction.isChatInputCommand()) return
-  const store = interaction.commandName.replace(/-giveaways$/, '')
-  if (!Object.hasOwn(STORES, store)) return
-  const { label } = STORES[store]
+  const store = Object.keys(STORES).find((key) => STORES[key].command === interaction.commandName)
+  if (!store) return
+  const { what } = STORES[store]
   const reply = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral })
 
   if (interaction.options.getSubcommand() === 'off') {
     delete guilds[interaction.guildId]?.[store]
     save()
-    return reply(`${label} giveaway announcements are off.`)
+    return reply(`${what} announcements are off.`)
   }
 
   const channel = interaction.options.getChannel('channel', true)
@@ -125,7 +138,7 @@ async function handleCommand(interaction) {
   guilds[interaction.guildId] ??= {}
   guilds[interaction.guildId][store] = { channelId: channel.id, posted: [] }
   save()
-  await reply(`${label} giveaways will be posted in ${channel}.`)
+  await reply(`${what} will be posted in ${channel}.`)
   poll() // Announce a giveaway that's already running.
 }
 
@@ -135,17 +148,17 @@ function poll() {
   polling = polling.then(async () => {
     for (const store of Object.keys(STORES)) {
       // Catch per store, so one failing store neither skips the others nor breaks the chain.
-      await checkGiveaways(store).catch((err) => console.error(`${STORES[store].label} giveaway check failed:`, err))
+      await checkGiveaways(store).catch((err) => console.error(`${STORES[store].what} check failed:`, err))
     }
   })
 }
 
 async function checkGiveaways(store) {
-  const { label, color, fetch, claim } = STORES[store]
+  const { heading, color, fetch, claim } = STORES[store]
   for (const giveaway of await fetch()) {
     const embed = new EmbedBuilder()
       .setColor(color)
-      .setTitle(`Free on ${label}: ${giveaway.title}`.slice(0, 256))
+      .setTitle(`${heading}: ${giveaway.title}`.slice(0, 256))
       .setURL(giveaway.url)
       .setDescription(claim + (giveaway.endDate ? `\nEnds ${time(giveaway.endDate, 'R')}.` : ''))
       .setImage(giveaway.image)
