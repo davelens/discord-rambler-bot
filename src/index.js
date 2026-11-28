@@ -8,13 +8,13 @@ import {
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
-  RESTJSONErrorCodes,
   SlashCommandBuilder,
   time,
 } from 'discord.js'
 import { fetchGiveaway as fetchGogGiveaway } from './gog.js'
 import {
-  EVENTS_URL as STEAM_EVENTS_URL,
+  CALENDAR_URL as STEAM_CALENDAR_URL,
+  fetchCalendar as fetchSteamCalendar,
   fetchEvents as fetchSteamEvents,
   fetchFreeWeekends as fetchSteamFreeWeekends,
   fetchGiveaways as fetchSteamGiveaways,
@@ -51,13 +51,17 @@ const STORES = {
     fetch: fetchSteamFreeWeekends,
     claim: 'Play it for free from its store page. You do not keep it afterwards.',
   },
+  'steam-events': {
+    command: 'steam-events',
+    what: 'Steam events',
+    heading: 'Now on Steam',
+    color: 0x1b2838,
+    fetch: fetchSteamEvents,
+    claim: 'See the deals on the Steam store.',
+  },
 }
 
-// Not a store: one message per guild that is edited when the calendar changes.
-const CALENDAR = 'steam-events'
-const FEATURES = { ...STORES, [CALENDAR]: { command: CALENDAR, what: 'Steam event calendar' } }
-
-// { [guildId]: { [store]: { channelId, posted: [giveawayKey] }, [CALENDAR]: { channelId, messageId, description } } }
+// { [guildId]: { [store]: { channelId, posted: [giveawayKey] } } }
 let guilds = {}
 try {
   guilds = JSON.parse(readFileSync(DATA_FILE, 'utf8'))
@@ -77,7 +81,8 @@ function save() {
   renameSync(`${DATA_FILE}.tmp`, DATA_FILE)
 }
 
-const commands = Object.values(FEATURES).map(({ command, what }) =>
+const CALENDAR_COMMAND = 'steam-calendar'
+const commands = Object.values(STORES).map(({ command, what }) =>
   new SlashCommandBuilder()
     .setName(command)
     .setDescription(`Configure ${what} announcements`)
@@ -96,6 +101,9 @@ const commands = Object.values(FEATURES).map(({ command, what }) =>
         ),
     )
     .addSubcommand((sub) => sub.setName('off').setDescription(`Stop posting ${what}`)),
+)
+commands.push(
+  new SlashCommandBuilder().setName(CALENDAR_COMMAND).setDescription('Show the upcoming Steam sales, Fests and Next Fests'),
 )
 
 // Last-resort net: log instead of letting a stray rejection kill the bot.
@@ -128,9 +136,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 async function handleCommand(interaction) {
   if (!interaction.isChatInputCommand()) return
-  const store = Object.keys(FEATURES).find((key) => FEATURES[key].command === interaction.commandName)
+  if (interaction.commandName === CALENDAR_COMMAND) return showCalendar(interaction)
+  const store = Object.keys(STORES).find((key) => STORES[key].command === interaction.commandName)
   if (!store) return
-  const { what } = FEATURES[store]
+  const { what } = STORES[store]
   const reply = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral })
 
   if (interaction.options.getSubcommand() === 'off') {
@@ -146,32 +155,27 @@ async function handleCommand(interaction) {
   }
 
   guilds[interaction.guildId] ??= {}
-  guilds[interaction.guildId][store] = { channelId: channel.id }
+  guilds[interaction.guildId][store] = { channelId: channel.id, posted: [] }
   save()
   await reply(`${what} will be posted in ${channel}.`)
-  poll() // Announce a running giveaway, or post the calendar.
-}
-
-// Serialize polls so a /set during a running poll can't double-post.
-let polling = Promise.resolve()
-function poll() {
-  polling = polling.then(async () => {
-    for (const store of Object.keys(STORES)) {
-      // Catch per store, so one failing store neither skips the others nor breaks the chain.
-      await checkGiveaways(store).catch((err) => console.error(`${STORES[store].what} check failed:`, err))
-    }
-    await updateCalendars().catch((err) => console.error('Steam event calendar update failed:', err))
-  })
+  poll() // Announce a giveaway that's already running.
 }
 
 const day = (date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-async function updateCalendars() {
-  const configs = Object.entries(guilds).filter(([, stores]) => stores[CALENDAR])
-  if (!configs.length) return
+async function showCalendar(interaction) {
+  // Fetching can take longer than the 3 seconds Discord waits for a reply.
+  await interaction.deferReply()
+  let events
+  try {
+    events = await fetchSteamCalendar()
+  } catch (err) {
+    console.error('Steam calendar fetch failed:', err)
+    return interaction.editReply('Could not read the Steam calendar. Try again later.')
+  }
 
   const now = new Date()
-  const description = (await fetchSteamEvents())
+  const description = events
     .map(({ name, start, end }) => {
       if (!start) return `**${name}**: TBD`
       const dates = end > start ? `${day(start)} – ${day(end)}` : day(start)
@@ -182,29 +186,21 @@ async function updateCalendars() {
   const embed = new EmbedBuilder()
     .setColor(0x1b2838)
     .setTitle('Steam event calendar')
-    .setURL(STEAM_EVENTS_URL)
+    .setURL(STEAM_CALENDAR_URL)
     .setDescription(description || 'Nothing announced.')
     .setFooter({ text: 'Events usually start and end at 10AM Pacific.' })
+  await interaction.editReply({ embeds: [embed] })
+}
 
-  for (const [guildId, stores] of configs) {
-    const config = stores[CALENDAR]
-    if (config.description === description) continue
-    try {
-      const channel = await client.channels.fetch(config.channelId)
-      try {
-        if (config.messageId) await channel.messages.edit(config.messageId, { embeds: [embed] })
-      } catch (err) {
-        // Someone deleted the calendar, so post a new one.
-        if (err.code !== RESTJSONErrorCodes.UnknownMessage) throw err
-        config.messageId = null
-      }
-      config.messageId ??= (await channel.send({ embeds: [embed] })).id
-      config.description = description
-      save()
-    } catch (err) {
-      console.error(`Updating the Steam event calendar in guild ${guildId} failed:`, err.message)
+// Serialize polls so a /set during a running poll can't double-post.
+let polling = Promise.resolve()
+function poll() {
+  polling = polling.then(async () => {
+    for (const store of Object.keys(STORES)) {
+      // Catch per store, so one failing store neither skips the others nor breaks the chain.
+      await checkGiveaways(store).catch((err) => console.error(`${STORES[store].what} check failed:`, err))
     }
-  }
+  })
 }
 
 async function checkGiveaways(store) {

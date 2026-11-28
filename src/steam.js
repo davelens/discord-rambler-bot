@@ -8,7 +8,7 @@ const MESSAGES_URL =
 const FREE_WEEKEND_TYPE = 14 // k_EMarketingMessageFreeWeekend
 const APP_ASSOCIATION = 1 // k_EMarketingMessageAppAssociation
 // Valve's list of upcoming sales, Fests and Next Fests. It is meant for developers, but public.
-export const EVENTS_URL = 'https://partner.steamgames.com/doc/marketing/upcoming_events'
+export const CALENDAR_URL = 'https://partner.steamgames.com/doc/marketing/upcoming_events'
 const TIMEOUT_MS = 30_000
 
 async function get(fetchFn, url) {
@@ -41,20 +41,23 @@ export async function fetchGiveaways(fetchFn = fetch) {
   })
 }
 
+async function fetchMessages(fetchFn) {
+  const body = await getJson(fetchFn, MESSAGES_URL)
+  if (!body?.response) throw new Error('Steam marketing messages have no response')
+  // Protobuf-JSON leaves out empty lists, so no messages means no key at all.
+  const messages = body.response.messages ?? []
+  if (!Array.isArray(messages)) throw new Error('Steam marketing messages are not a list')
+  return messages
+}
+
 // Free weekend messages seen so far, so each one is logged in full once.
 const loggedFreeWeekends = new Set()
 
 // Returns the games that are free to play for a limited time right now.
 // Throws when Steam's response doesn't look like we expect.
 export async function fetchFreeWeekends(fetchFn = fetch) {
-  const body = await getJson(fetchFn, MESSAGES_URL)
-  if (!body?.response) throw new Error('Steam marketing messages have no response')
-  // Protobuf-JSON leaves out empty lists, so no messages means no key at all.
-  const messages = body.response.messages ?? []
-  if (!Array.isArray(messages)) throw new Error('Steam marketing messages are not a list')
-
   const freeWeekends = new Map()
-  for (const msg of messages) {
+  for (const msg of await fetchMessages(fetchFn)) {
     if (msg?.type !== FREE_WEEKEND_TYPE) continue
     // shortcut: no free weekend message was available to test against, so log them all until the format is confirmed.
     if (!loggedFreeWeekends.has(msg.gid)) {
@@ -73,6 +76,56 @@ export async function fetchFreeWeekends(fetchFn = fetch) {
     freeWeekends.set(key, { key, ...app(appId, msg.associated_name), endDate: new Date(msg.end_date * 1000) })
   }
   return [...freeWeekends.values()]
+}
+
+// { title, image } of Steam's own event apps, null for other apps; by app ID.
+const eventApps = new Map()
+
+// Steam's own sales and Fests are apps of type 'advertising', with the event's artwork as header image.
+async function eventApp(fetchFn, appId) {
+  if (!eventApps.has(appId)) {
+    const body = await getJson(fetchFn, `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=us&l=english`)
+    const data = body?.[appId]?.success ? body[appId].data : null
+    const isEvent = data?.type === 'advertising' && typeof data.name === 'string' && data.name
+    eventApps.set(appId, isEvent ? { title: data.name, image: typeof data.header_image === 'string' ? data.header_image : null } : null)
+  }
+  return eventApps.get(appId)
+}
+
+function linkUrl(msg) {
+  try {
+    const url = JSON.parse(msg.template_vars_json).linkurl
+    return /^https?:\/\/store\.steampowered\.com\//.test(url) ? url : null
+  } catch {
+    return null
+  }
+}
+
+// Returns Steam's own events (sales, Fests, Next Fest) that are running right now.
+// shortcut: only seen with Black Friday 2026; Fests are assumed to get a popup too. Compare with /steam-calendar.
+// Throws when Steam's response doesn't look like we expect.
+export async function fetchEvents(fetchFn = fetch) {
+  const events = new Map()
+  for (const msg of await fetchMessages(fetchFn)) {
+    const appId = msg?.associated_id
+    if (msg?.type === FREE_WEEKEND_TYPE || msg?.association_type !== APP_ASSOCIATION || !Number.isInteger(appId) ||
+        appId <= 0 || !Number.isInteger(msg.end_date)) continue
+    // Next Fest reuses its app, so the end date tells the editions apart.
+    const key = `${appId}:${msg.end_date}`
+    if (events.has(key)) continue
+
+    let eventInfo
+    try {
+      eventInfo = await eventApp(fetchFn, appId)
+    } catch (err) {
+      console.warn(`Looking up Steam app ${appId} failed:`, err.message)
+      continue
+    }
+    if (!eventInfo) continue
+    const url = linkUrl(msg) ?? `https://store.steampowered.com/app/${appId}/`
+    events.set(key, { key, ...eventInfo, url, endDate: new Date(msg.end_date * 1000) })
+  }
+  return [...events.values()]
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -109,10 +162,10 @@ function parseRange(text, defaultYear) {
   return range
 }
 
-// Returns the events that have not ended yet, by start date; events without dates (TBD) come last.
+// Returns the announced events that have not ended yet, by start date; events without dates (TBD) come last.
 // Throws when the page doesn't look like we expect.
-export async function fetchEvents(fetchFn = fetch, now = new Date()) {
-  const html = await (await get(fetchFn, EVENTS_URL)).text()
+export async function fetchCalendar(fetchFn = fetch, now = new Date()) {
+  const html = await (await get(fetchFn, CALENDAR_URL)).text()
   const events = []
   const add = (name, dates, year) => {
     if (/^TBD$/i.test(dates)) return events.push({ name, start: null, end: null })

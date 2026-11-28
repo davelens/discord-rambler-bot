@@ -1,6 +1,7 @@
 # discord-rambler-bot
 
-Posts free-to-keep game giveaways from GOG and Steam, Steam free weekends, and a Steam event calendar to Discord channels picked by server admins.
+Posts free-to-keep game giveaways from GOG and Steam, Steam free weekends, and Steam events (sales, Fests, Next Fest) to Discord channels picked by server admins.
+`/steam-calendar` shows the upcoming Steam events.
 
 ## Setup
 
@@ -22,12 +23,13 @@ Members with `Manage Server`-permissions can run:
 - `/steam-giveaways off`: stop posting Steam giveaways
 - `/steam-free-weekends set channel:#free-weekends`: post Steam free weekends there
 - `/steam-free-weekends off`: stop posting Steam free weekends
-- `/steam-events set channel:#steam-events`: post the Steam event calendar there
-- `/steam-events off`: stop updating the Steam event calendar
+- `/steam-events set channel:#steam-events`: post each Steam event there when it starts
+- `/steam-events off`: stop posting Steam events
+
+Everyone can run `/steam-calendar` to show the upcoming Steam sales, Fests and Next Fests.
 
 Polling to GOG and Steam happens every 30 minutes.
 Each giveaway is posted once per server.
-The Steam event calendar is one message per server that the bot edits when the calendar changes; pin it if you like. If you delete it, the bot posts a new one at the next change.
 Config lives in `data.json` (override with `DATA_FILE`).
 
 ### How does it work?
@@ -49,8 +51,13 @@ Steam has no search filter for free weekends either, and SteamDB does not allow 
 [This endpoint](https://api.steampowered.com/IMarketingMessagesService/GetActiveMarketingMessages/v1/?input_json=%7B%22country%22%3A%22US%22%2C%22anonymous_user%22%3Atrue%7D) returns the popups that the Steam client shows. Messages of type `14` (`k_EMarketingMessageFreeWeekend`) announce a free weekend for the app in `associated_id`.
 This is as of yet untested: it is unknown if every free weekend gets such a message. The bot logs each free weekend message in full, so compare those logs with SteamDB's `#free-weekends` channel.
 
-#### Steam event calendar
+#### Steam events
+
+The marketing messages above also announce Steam's own events when they start. Such a message links to an app of type `advertising` (for example `Steam Black Friday 2026`); the bot gets its name and artwork from `https://store.steampowered.com/api/appdetails?appids=<id>`.
+This is confirmed for Black Friday 2026 only. It is unknown if every Fest gets such a message; compare the posts with `/steam-calendar`.
+
+#### Steam calendar
 
 Valve lists its seasonal sales, Black Friday, themed Fests and Next Fests on [Upcoming Steam Events](https://partner.steamgames.com/doc/marketing/upcoming_events), a public Steamworks page.
 The page has no API, so the bot reads the dates from its HTML. Each format (`Name | dates` headings, Fest tables, Black Friday's "From ... through ..." text) has its own parse rule. The bot logs a warning for each event with dates it cannot read; a new format on the page is not shown until the parser knows it.
-Ended events are removed from the calendar, running events are marked `(now)`.
+`/steam-calendar` leaves out ended events and marks running events with `(now)`.

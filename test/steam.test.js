@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchEvents, fetchFreeWeekends, fetchGiveaways } from '../src/steam.js'
+import { fetchCalendar, fetchEvents, fetchFreeWeekends, fetchGiveaways } from '../src/steam.js'
 
 const fakeFetch = (body, status = 200) => async () => ({ ok: status === 200, status, json: async () => body })
 const logo = (path) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/${path}/capsule_sm_120.jpg?t=1`
@@ -93,9 +93,9 @@ ${row('Nov 16<br>Nov 23', 'Auto-Battler RPG Fest')}${row('Dec 28<br>Jan 4', 'Cou
 <h2 class="bb_section">Next Fest</h2>Text.<h2 class="bb_subsection"><u>2027</u></h2>
 <h2 class="bb_subsection">Next Fest | June 14 - 21, 2027</h2><strong>Registration</strong>: <a href="#">View</a></div>`
 
-test('returns the Steam events that have not ended, by start date', async (t) => {
+test('returns the calendar events that have not ended, by start date', async (t) => {
   t.mock.method(console, 'warn', () => {})
-  const events = await fetchEvents(fakePage(EVENTS_PAGE), new Date('2026-11-27T12:00:00Z'))
+  const events = await fetchCalendar(fakePage(EVENTS_PAGE), new Date('2026-11-27T12:00:00Z'))
   const day = (d) => d?.toISOString().slice(0, 10) ?? null
   assert.deepEqual(events.map((e) => [e.name, day(e.start), day(e.end)]), [
     ['Black Friday 2026', '2026-11-26', '2026-11-30'],
@@ -107,7 +107,50 @@ test('returns the Steam events that have not ended, by start date', async (t) =>
   assert.equal(console.warn.mock.callCount(), 1)
 })
 
-test('throws when the Steam events page has no events', async () => {
-  await assert.rejects(fetchEvents(fakePage('<h2>Something else</h2>')), /no events/)
-  await assert.rejects(fetchEvents(async () => ({ ok: false, status: 404 })), /Steam request failed: 404/)
+test('throws when the Steam calendar page has no events', async () => {
+  await assert.rejects(fetchCalendar(fakePage('<h2>Something else</h2>')), /no events/)
+  await assert.rejects(fetchCalendar(async () => ({ ok: false, status: 404 })), /Steam request failed: 404/)
+})
+
+// Answers the marketing messages URL with `messages`, and appdetails URLs from `apps`.
+const fakeSteam = (messages, apps) => async (url) => {
+  if (url.includes('GetActiveMarketingMessages')) return { ok: true, status: 200, json: async () => ({ response: { messages } }) }
+  const appId = new URL(url).searchParams.get('appids')
+  if (!(appId in apps)) return { ok: false, status: 500 }
+  return { ok: true, status: 200, json: async () => ({ [appId]: { success: true, data: apps[appId] } }) }
+}
+const eventMessage = (fields) => ({
+  gid: '1', title: 'Internal name', type: 1, association_type: 1, associated_id: 900,
+  associated_name: 'Wrong name', start_date: 1795716000, end_date: 1796061600,
+  template_vars_json: '{"linkurl": "http://store.steampowered.com/specials/"}', ...fields,
+})
+
+test('returns Steam events from popups for advertising apps, with their artwork', async (t) => {
+  t.mock.method(console, 'log', () => {})
+  t.mock.method(console, 'warn', () => {})
+  const messages = [
+    eventMessage(),
+    eventMessage({ gid: '2' }), // Same event again.
+    eventMessage({ associated_id: 901, template_vars_json: '{"linkurl": "https://evil.example/"}' }),
+    eventMessage({ associated_id: 902 }), // A game, not an event.
+    eventMessage({ associated_id: 903 }), // Lookup fails.
+    eventMessage({ associated_id: 900, type: 14 }), // A free weekend.
+    eventMessage({ association_type: 0, associated_id: 0 }),
+  ]
+  const apps = {
+    900: { type: 'advertising', name: 'Steam Black Friday 2026', header_image: 'https://cdn.example/bf.jpg' },
+    901: { type: 'advertising', name: 'Next Fest' },
+    902: { type: 'game', name: 'Some Game' },
+  }
+  assert.deepEqual(await fetchEvents(fakeSteam(messages, apps)), [
+    {
+      key: '900:1796061600', title: 'Steam Black Friday 2026', image: 'https://cdn.example/bf.jpg',
+      url: 'http://store.steampowered.com/specials/', endDate: new Date(1796061600 * 1000),
+    },
+    {
+      key: '901:1796061600', title: 'Next Fest', image: null,
+      url: 'https://store.steampowered.com/app/901/', endDate: new Date(1796061600 * 1000),
+    },
+  ])
+  assert.equal(console.warn.mock.callCount(), 1)
 })
