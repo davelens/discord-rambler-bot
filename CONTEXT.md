@@ -15,6 +15,13 @@ _Avoid_: Store (for a feed)
 One item that a feed gives, such as a free game or a running sale. The bot posts it one time in each subscribed channel.
 _Avoid_: Giveaway (for items that are not free to keep)
 
+**Steam event**:
+A sale, Fest or Next Fest that Steam runs.
+_Avoid_: Sale (for a Fest)
+
+**Steam calendar**:
+Valve's list of announced Steam events with their dates.
+
 **Subscription**:
 The choice of a guild to get one feed in one channel. A subscription can be off.
 _Avoid_: Config

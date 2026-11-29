@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchCalendar, fetchEvents, fetchFreeWeekends, fetchGiveaways } from '../src/steam.js'
+import { fetchEvents, fetchFreeWeekends, fetchGiveaways } from '../../src/steam/feeds.js'
 
 const fakeFetch = (body, status = 200) => async () => ({ ok: status === 200, status, json: async () => body })
 const logo = (path) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/${path}/capsule_sm_120.jpg?t=1`
@@ -79,37 +79,6 @@ test('throws on an unexpected marketing messages response', async () => {
   await assert.rejects(fetchFreeWeekends(fakeFetch({})), /no response/)
   await assert.rejects(fetchFreeWeekends(fakeFetch({ response: { messages: {} } })), /not a list/)
   await assert.rejects(fetchFreeWeekends(fakeFetch(null, 500)), /Steam request failed: 500/)
-})
-
-const fakePage = (html) => async () => ({ ok: true, status: 200, text: async () => html })
-const row = (days, name) => `<tr><td>${days}</td><td>${name}</td><td><a href="#">Registration details</a></td></tr>`
-// Trimmed copy of the real page's formats.
-const EVENTS_PAGE = `<div class="documentation_bbcode">Intro.<h2 class="bb_section">Seasonal Sales</h2>Text.<br>
-<h2 class="bb_subsection"><strong>Winter Sale 2026</strong> | 17 December, 2026 - 4 January, 2027</h2>
-<h2 class="bb_subsection"><strong>Autumn Sale 2027</strong> | TBD</h2>
-<h2 class="bb_section">Black Friday 2026</h2>Steam is not hosting it. From November 26th 10AM PT through November 30th 10AM PT, the Discounts &amp; Events page is the hub.
-<h2 class="bb_subsection"><strong>2026 Fests</strong></h2><table><tr><th>Event Dates</th><th>Theme</th></tr>
-${row('Nov 16<br>Nov 23', 'Auto-Battler RPG Fest')}${row('Dec 28<br>Jan 4', 'Couch &amp; Co-Op Fest')}${row('Soon<br>Later', 'Odd Fest')}</table>
-<h2 class="bb_section">Next Fest</h2>Text.<h2 class="bb_subsection"><u>2027</u></h2>
-<h2 class="bb_subsection">Next Fest | June 14 - 21, 2027</h2><strong>Registration</strong>: <a href="#">View</a></div>`
-
-test('returns the calendar events that have not ended, by start date', async (t) => {
-  t.mock.method(console, 'warn', () => {})
-  const events = await fetchCalendar(fakePage(EVENTS_PAGE), new Date('2026-11-27T12:00:00Z'))
-  const day = (d) => d?.toISOString().slice(0, 10) ?? null
-  assert.deepEqual(events.map((e) => [e.name, day(e.start), day(e.end)]), [
-    ['Black Friday 2026', '2026-11-26', '2026-11-30'],
-    ['Winter Sale 2026', '2026-12-17', '2027-01-04'],
-    ['Couch & Co-Op Fest', '2026-12-28', '2027-01-04'],
-    ['Next Fest', '2027-06-14', '2027-06-21'],
-    ['Autumn Sale 2027', null, null],
-  ])
-  assert.equal(console.warn.mock.callCount(), 1)
-})
-
-test('throws when the Steam calendar page has no events', async () => {
-  await assert.rejects(fetchCalendar(fakePage('<h2>Something else</h2>')), /no events/)
-  await assert.rejects(fetchCalendar(async () => ({ ok: false, status: 404 })), /Steam request failed: 404/)
 })
 
 // Answers the marketing messages URL with `messages`, and appdetails URLs from `apps`.

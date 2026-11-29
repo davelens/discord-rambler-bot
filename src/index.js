@@ -12,13 +12,12 @@ import {
   time,
 } from 'discord.js'
 import { fetchGiveaway as fetchGogGiveaway } from './gog.js'
+import { CALENDAR_URL as STEAM_CALENDAR_URL, fetchCalendarText as fetchSteamCalendarText } from './steam/calendar.js'
 import {
-  CALENDAR_URL as STEAM_CALENDAR_URL,
-  fetchCalendar as fetchSteamCalendar,
   fetchEvents as fetchSteamEvents,
   fetchFreeWeekends as fetchSteamFreeWeekends,
   fetchGiveaways as fetchSteamGiveaways,
-} from './steam.js'
+} from './steam/feeds.js'
 import { openSubscriptions } from './subscriptions.js'
 
 const POLL_MS = 30 * 60 * 1000
@@ -144,33 +143,22 @@ async function handleCommand(interaction) {
   poll() // Announce what's already running.
 }
 
-const day = (date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
-
 async function showCalendar(interaction) {
   // Fetching can take longer than the 3 seconds Discord waits for a reply.
   await interaction.deferReply()
-  let events
+  let description
   try {
-    events = await fetchSteamCalendar()
+    description = await fetchSteamCalendarText()
   } catch (err) {
     console.error('Steam calendar fetch failed:', err)
     return interaction.editReply('Could not read the Steam calendar. Try again later.')
   }
 
-  const now = new Date()
-  const description = events
-    .map(({ name, start, end }) => {
-      if (!start) return `**${name}**: TBD`
-      const dates = end > start ? `${day(start)} – ${day(end)}` : day(start)
-      return `**${name}**: ${dates}${start <= now ? ' (now)' : ''}`
-    })
-    .join('\n')
-    .slice(0, 4096)
   const embed = new EmbedBuilder()
     .setColor(0x1b2838)
     .setTitle('Steam event calendar')
     .setURL(STEAM_CALENDAR_URL)
-    .setDescription(description || 'Nothing announced.')
+    .setDescription(description.slice(0, 4096))
     .setFooter({ text: 'Events usually start and end at 10AM Pacific.' })
   await interaction.editReply({ embeds: [embed] })
 }

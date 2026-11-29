@@ -9,11 +9,9 @@ const MESSAGES_URL =
   encodeURIComponent(JSON.stringify({ country: 'US', anonymous_user: true }))
 const FREE_WEEKEND_TYPE = 14 // k_EMarketingMessageFreeWeekend
 const APP_ASSOCIATION = 1 // k_EMarketingMessageAppAssociation
-// Valve's list of upcoming sales, Fests and Next Fests. It is meant for developers, but public.
-export const CALENDAR_URL = 'https://partner.steamgames.com/doc/marketing/upcoming_events'
 const TIMEOUT_MS = 30_000
 
-async function get(fetchFn, url) {
+export async function get(fetchFn, url) {
   const res = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
   if (!res.ok) throw new Error(`Steam request failed: ${res.status} ${url}`)
   return res
@@ -128,71 +126,4 @@ export async function fetchEvents(fetchFn = fetch) {
     events.set(key, { key, ...eventInfo, url, endDate: new Date(msg.end_date * 1000) })
   }
   return [...events.values()]
-}
-
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-const ENTITIES = { amp: '&', quot: '"', '#39': "'", nbsp: ' ', lt: '<', gt: '>' }
-const stripTags = (html) =>
-  html.replace(/<[^>]+>/g, ' ').replace(/&(\w+|#\d+);/g, (m, e) => ENTITIES[e] ?? m).replace(/\s+/g, ' ').trim()
-
-// "17 December, 2026", "November 26th 10AM PT" or "21, 2027" to its parts; missing parts are undefined.
-function parseDay(text) {
-  const month = MONTHS.findIndex((m) => new RegExp(`\\b${m}`, 'i').test(text))
-  return {
-    month: month < 0 ? undefined : month,
-    day: Number(text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/)?.[1]) || undefined,
-    year: Number(text.match(/\b(\d{4})\b/)?.[1]) || undefined,
-  }
-}
-
-// "February 22 - March 1, 2027", "June 14 - 21, 2027" or "Dec 28 - Jan 4" (in `defaultYear`) to UTC dates.
-function parseRange(text, defaultYear) {
-  const [a, b = a] = text.split(/\s+(?:-|–|through)\s+/i)
-  const start = parseDay(a)
-  const end = parseDay(b)
-  end.month ??= start.month
-  start.year ??= end.year ?? defaultYear
-  if (start.month === undefined || !start.day || !end.day || !start.year) return null
-
-  const date = ({ year, month, day }) => new Date(Date.UTC(year, month, day))
-  const range = { start: date(start), end: date({ ...end, year: end.year ?? start.year }) }
-  if (range.end >= range.start) return range
-  // A range over New Year where only one side has a year.
-  if (!end.year) range.end.setUTCFullYear(start.year + 1)
-  else if (!a.match(/\d{4}/)) range.start.setUTCFullYear(end.year - 1)
-  else return null
-  return range
-}
-
-// Returns the announced events that have not ended yet, by start date; events without dates (TBD) come last.
-// Throws when the page doesn't look like we expect.
-export async function fetchCalendar(fetchFn = fetch, now = new Date()) {
-  const html = await (await get(fetchFn, CALENDAR_URL)).text()
-  const events = []
-  const add = (name, dates, year) => {
-    if (/^TBD$/i.test(dates)) return events.push({ name, start: null, end: null })
-    const range = parseRange(dates, year)
-    if (range) events.push({ name, ...range })
-    else console.warn(`Skipping Steam event with unrecognized dates: ${name} | ${dates}`)
-  }
-
-  // Each <h2> starts a section: "Winter Sale 2026 | <dates>", "Black Friday 2026" or "2027 Fests" (a table).
-  for (const section of html.split(/(?=<h2[\s>])/).slice(1)) {
-    const heading = stripTags(section.match(/<h2[^>]*>(.*?)<\/h2>/s)?.[1] ?? '')
-    const body = section.replace(/<h2[^>]*>.*?<\/h2>/s, '')
-    const year = Number(heading.match(/\b(\d{4})\b/)?.[1]) || undefined
-    const [name, dates] = heading.split(/\s*\|\s*/)
-    if (dates) add(name, dates, year)
-    for (const [, days, fest] of body.matchAll(/<tr>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>/gs)) {
-      add(stripTags(fest), stripTags(days.replace(/<br\s*\/?>/g, ' - ')), year)
-    }
-    const period = stripTags(body).match(/\bfrom (.+?) through (.+?)[,.]/i)
-    if (!dates && period) add(heading, `${period[1]} - ${period[2]}`, year)
-  }
-  if (!events.length) throw new Error('Steam events page has no events')
-
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  return events
-    .filter((e) => !e.end || e.end >= today)
-    .sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity))
 }
