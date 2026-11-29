@@ -1,6 +1,5 @@
 // The command handler: finds the slash commands of the bot.
 //
-// Its responsibility:
 // - Import each .js file in commands/. Each file default-exports
 //   { data, execute(interaction, ctx) }, where data is a SlashCommandBuilder.
 // - Return them in a Map with the command name as key, so that index.js can

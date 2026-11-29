@@ -1,8 +1,10 @@
 // The list of feeds that the bot can post, and the settings of each feed.
 //
-// Its responsibility:
-// - Give each feed a key (its name in data.json), the name of its slash
-//   command, the texts and color of its embeds, and its fetch function.
+// Gives each feed:
+// - a key (its name in data.json)
+// - the name of its slash command
+// - the texts and color of its embeds
+// - its fetch function
 //
 // The fetch functions are in gog.js and steam/feeds.js. index.js uses this
 // list to poll and post, and feed-command.js uses it to build the commands.

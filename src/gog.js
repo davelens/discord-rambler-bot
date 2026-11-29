@@ -1,3 +1,13 @@
+// The GOG feed: finds the game that GOG gives away now.
+//
+// - Read the sections of the GOG homepage, and find the giveaway section.
+// - Return the game in it as an announcement { key, title, url, image,
+//   endDate }, or null when there is no giveaway.
+// - Throw when the response of GOG has an unknown format, so that a change at
+//   GOG shows in the logs.
+//
+// GOG has no API for this. See the README for how it works.
+
 // Page paths are hex-encoded: "/" is "2f".
 const BASE = 'https://sections.gog.com/v1/pages/2f'
 const QUERY = '?countryCode=US&locale=en-US&currencyCode=USD'

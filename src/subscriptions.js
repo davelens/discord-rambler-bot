@@ -1,3 +1,15 @@
+// The storage of the subscriptions: which guild gets which feed in which
+// channel, and which announcements each channel already got.
+//
+// - Read and write data.json. Each write goes to a temporary file first, so a
+//   crash cannot corrupt the file.
+// - Subscribe a channel, turn a subscription off, and forget a guild.
+// - announce(): call send for each subscribed channel that did not get an
+//   announcement yet, and record it, so that nothing is posted two times.
+// - Run all calls one at a time, so that two calls cannot overwrite each
+//   other.
+//
+// This module does not know Discord. index.js gives it the send function.
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 
 // Enough to never re-post an announcement that is still running, small enough

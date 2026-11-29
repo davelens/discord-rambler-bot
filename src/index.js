@@ -1,3 +1,14 @@
+// The entry point: starts the bot and connects the other modules.
+//
+// - Log in to Discord, and register the commands from commands/ when ready.
+// - Send each slash command to its command module, with { subs, poll } as
+//   context. Errors are logged so that one command cannot stop the bot.
+// - Poll every feed in feeds.js each 30 minutes, and post each new
+//   announcement as an embed in the subscribed channels.
+// - Forget the subscriptions of a guild when the bot leaves it.
+//
+// Which channel got which announcement is kept in subscriptions.js. The
+// commands themselves are in commands/.
 import { Client, EmbedBuilder, Events, GatewayIntentBits, RESTJSONErrorCodes, time } from 'discord.js'
 import { loadCommands } from './commands.js'
 import { FEEDS } from './feeds.js'

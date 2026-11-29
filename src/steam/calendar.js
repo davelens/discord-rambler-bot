@@ -1,3 +1,13 @@
+// The Steam calendar: the text of /steam-calendar.
+//
+// - Read Valve's Upcoming Steam Events page, and get the name and dates of
+//   each announced event from its HTML.
+// - Return one line per event that has not ended, by start date. Running
+//   events get "(now)".
+// - Log a warning for each event with dates that it cannot read.
+//
+// The page has no API, and each event format has its own parse rule. The
+// command itself is in commands/steam-calendar.js.
 import { get } from './feeds.js'
 
 // Valve's list of upcoming sales, Fests and Next Fests. It is meant for
@@ -7,12 +17,17 @@ export const CALENDAR_URL = 'https://partner.steamgames.com/doc/marketing/upcomi
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const ENTITIES = { amp: '&', quot: '"', '#39': "'", nbsp: ' ', lt: '<', gt: '>' }
 const stripTags = (html) =>
-  html.replace(/<[^>]+>/g, ' ').replace(/&(\w+|#\d+);/g, (m, e) => ENTITIES[e] ?? m).replace(/\s+/g, ' ').trim()
+  html
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&(\w+|#\d+);/g, (m, e) => ENTITIES[e] ?? m)
+  .replace(/\s+/g, ' ')
+  .trim()
 
 // "17 December, 2026", "November 26th 10AM PT" or "21, 2027" to its parts;
 // missing parts are undefined.
 const parseDay = (text) => {
   const month = MONTHS.findIndex((m) => new RegExp(`\\b${m}`, 'i').test(text))
+
   return {
     month: month < 0 ? undefined : month,
     day: Number(text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/)?.[1]) || undefined,
@@ -68,9 +83,11 @@ export const fetchCalendarText = async (fetchFn = fetch, now = new Date()) => {
     const [name, dates] = heading.split(/\s*\|\s*/)
 
     if (dates) add(name, dates, year)
+
     for (const [, days, fest] of body.matchAll(/<tr>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>/gs)) {
       add(stripTags(fest), stripTags(days.replace(/<br\s*\/?>/g, ' - ')), year)
     }
+
     const period = stripTags(body).match(/\bfrom (.+?) through (.+?)[,.]/i)
 
     if (!dates && period) add(heading, `${period[1]} - ${period[2]}`, year)
@@ -85,6 +102,7 @@ export const fetchCalendarText = async (fetchFn = fetch, now = new Date()) => {
     .map(({ name, start, end }) => {
       if (!start) return `**${name}**: TBD`
       const dates = end > start ? `${day(start)} – ${day(end)}` : day(start)
+
       return `**${name}**: ${dates}${start <= now ? ' (now)' : ''}`
     })
   return lines.join('\n') || 'Nothing announced.'

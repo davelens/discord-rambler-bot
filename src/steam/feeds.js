@@ -1,5 +1,16 @@
+// The Steam feeds: finds the free games, free weekends and Steam events that
+// run now.
+//
+// - fetchGiveaways(): read the Steam store search for games that are 100% off.
+// - fetchFreeWeekends(): read the popups of the Steam client for free
+//   weekends.
+// - fetchEvents(): read the same popups for Steam's own sales and Fests.
+// - Return each as announcements { key, title, url, image, endDate }, and
+//   throw when the response of Steam has an unknown format.
+// - Give get() to calendar.js, so all Steam requests use the same timeout.
+//
 // Any and all links in here are dependent on Steam not changing their
-// endpoints.
+// endpoints. See the README for how each feed works.
 
 // Games (category1=998) that are free (maxprice=free) because of a discount
 // (specials=1).

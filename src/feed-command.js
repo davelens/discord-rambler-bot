@@ -2,7 +2,6 @@
 // feed. All feed commands are the same except for their names and texts, so
 // each file in `commands/` for a feed only calls feedCommand(feed).
 //
-// Its responsibility:
 // - data: the /<command> definition, with `set channel:` and `off`
 //   subcommands, for members with Manage Server only.
 // - execute: `off` turns the subscription off. `set` makes sure that the bot

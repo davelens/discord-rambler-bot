@@ -1,7 +1,6 @@
 // The /steam-calendar command: shows the upcoming Steam sales, Fests and Next
 // Fests to everyone.
 //
-// Its responsibility:
 // - Get the calendar text from steam/calendar.js, and reply with it in an
 //   embed.
 // - Reply with an error message when the calendar cannot be read.
