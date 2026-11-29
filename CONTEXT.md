@@ -1,0 +1,20 @@
+# Discord Rambler Bot
+
+A Discord bot that posts free games, free weekends and store events to the channels that guilds pick.
+
+## Language
+
+**Store**:
+A shop that the bot reads, such as GOG or Steam.
+
+**Feed**:
+One source of announcements from a store, such as Steam free weekends. A store can have more than one feed.
+_Avoid_: Store (for a feed)
+
+**Announcement**:
+One item that a feed gives, such as a free game or a running sale. The bot posts it one time in each subscribed channel.
+_Avoid_: Giveaway (for items that are not free to keep)
+
+**Subscription**:
+The choice of a guild to get one feed in one channel. A subscription can be off.
+_Avoid_: Config

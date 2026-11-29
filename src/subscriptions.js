@@ -1,0 +1,74 @@
+import { readFileSync, writeFileSync, renameSync } from 'node:fs'
+
+// Enough to never re-post an announcement that is still running, small enough to keep the file short.
+const MAX_POSTED = 50
+
+// Stored as { [guildId]: { [feed]: { channelId, posted: [announcementKey], off? } } }.
+export function openSubscriptions(file) {
+  let guilds = {}
+  try {
+    guilds = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err
+  }
+
+  function save() {
+    // Write-then-rename so a crash mid-write can't corrupt the file.
+    writeFileSync(`${file}.tmp`, JSON.stringify(guilds, null, 2))
+    renameSync(`${file}.tmp`, file)
+  }
+
+  // One call at a time, so a subscribe during a send can't lose what was posted.
+  let queue = Promise.resolve()
+  const queued = (fn) => (...args) => {
+    const run = queue.then(() => fn(...args))
+    queue = run.catch(() => {})
+    return run
+  }
+
+  return {
+    subscribe: queued((guildId, feed, channelId) => {
+      const old = guilds[guildId]?.[feed]
+      guilds[guildId] ??= {}
+      // A new channel gets the running announcements; the same channel already has them.
+      guilds[guildId][feed] = { channelId, posted: old?.channelId === channelId ? old.posted : [] }
+      save()
+    }),
+
+    // Keeps the channel and what was posted, so turning it on again doesn't re-post.
+    off: queued((guildId, feed) => {
+      const sub = guilds[guildId]?.[feed]
+      if (!sub) return
+      sub.off = true
+      save()
+    }),
+
+    forget: queued((guildId) => {
+      if (!(guildId in guilds)) return
+      delete guilds[guildId]
+      save()
+    }),
+
+    // Calls send(channelId, announcement) for each subscription that didn't get it yet.
+    // send returns 'gone' when the channel no longer exists, which turns the subscription off.
+    announce: queued(async (feed, announcements, send) => {
+      for (const announcement of announcements) {
+        for (const [guildId, feeds] of Object.entries(guilds)) {
+          const sub = feeds[feed]
+          if (!sub || sub.off || sub.posted.includes(announcement.key)) continue
+          try {
+            if ((await send(sub.channelId, announcement)) === 'gone') {
+              console.warn(`Channel ${sub.channelId} of guild ${guildId} is gone, turning ${feed} off.`)
+              sub.off = true
+            } else {
+              sub.posted = [...sub.posted, announcement.key].slice(-MAX_POSTED)
+            }
+            save()
+          } catch (err) {
+            console.error(`Posting to guild ${guildId} failed:`, err.message)
+          }
+        }
+      }
+    }),
+  }
+}

@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import {
   ChannelType,
   Client,
@@ -8,6 +7,7 @@ import {
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
+  RESTJSONErrorCodes,
   SlashCommandBuilder,
   time,
 } from 'discord.js'
@@ -19,14 +19,12 @@ import {
   fetchFreeWeekends as fetchSteamFreeWeekends,
   fetchGiveaways as fetchSteamGiveaways,
 } from './steam.js'
+import { openSubscriptions } from './subscriptions.js'
 
-const DATA_FILE = process.env.DATA_FILE ?? 'data.json'
 const POLL_MS = 30 * 60 * 1000
-// Enough to never re-post a giveaway that is still running, small enough to keep data.json short.
-const MAX_POSTED = 50
 
-// Keys are the store names in data.json; `what` is the plural used in command texts.
-const STORES = {
+// Keys are the feed names in data.json; `what` is the plural used in command texts.
+const FEEDS = {
   gog: {
     command: 'gog-giveaways',
     what: 'GOG giveaways',
@@ -61,28 +59,10 @@ const STORES = {
   },
 }
 
-// { [guildId]: { [store]: { channelId, posted: [giveawayKey], off? } } }
-let guilds = {}
-try {
-  guilds = JSON.parse(readFileSync(DATA_FILE, 'utf8'))
-} catch (err) {
-  if (err.code !== 'ENOENT') throw err
-}
-// Older versions only knew GOG: { [guildId]: { channelId, lastGiveaway } }.
-for (const [guildId, config] of Object.entries(guilds)) {
-  if ('channelId' in config) {
-    guilds[guildId] = { gog: { channelId: config.channelId, posted: config.lastGiveaway ? [config.lastGiveaway] : [] } }
-  }
-}
-
-function save() {
-  // Write-then-rename so a crash mid-write can't corrupt the config.
-  writeFileSync(`${DATA_FILE}.tmp`, JSON.stringify(guilds, null, 2))
-  renameSync(`${DATA_FILE}.tmp`, DATA_FILE)
-}
+const subs = openSubscriptions(process.env.DATA_FILE ?? 'data.json')
 
 const CALENDAR_COMMAND = 'steam-calendar'
-const commands = Object.values(STORES).map(({ command, what }) =>
+const commands = Object.values(FEEDS).map(({ command, what }) =>
   new SlashCommandBuilder()
     .setName(command)
     .setDescription(`Configure ${what} announcements`)
@@ -116,7 +96,6 @@ client.on(Events.Error, (err) => console.error('Discord client error:', err))
 
 client.once(Events.ClientReady, async (c) => {
   console.log(`Logged in as ${c.user.tag}`)
-  save() // Persist the migration of an older data.json.
   poll()
   setInterval(poll, POLL_MS)
   try {
@@ -134,19 +113,23 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 })
 
+// Emitted when the bot is kicked or the guild is deleted; outages emit GuildUnavailable instead.
+client.on(Events.GuildDelete, (guild) => {
+  subs.forget(guild.id).catch((err) => console.error(`Forgetting guild ${guild.id} failed:`, err))
+})
+
 async function handleCommand(interaction) {
   if (!interaction.isChatInputCommand()) return
   if (interaction.commandName === CALENDAR_COMMAND) return showCalendar(interaction)
-  const store = Object.keys(STORES).find((key) => STORES[key].command === interaction.commandName)
-  if (!store) return
-  const { what } = STORES[store]
-  const reply = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral })
+  const feed = Object.keys(FEEDS).find((key) => FEEDS[key].command === interaction.commandName)
+  if (!feed) return
+  const { what } = FEEDS[feed]
+  // Subscription changes wait for a running announce, which can take longer than the 3 seconds Discord waits.
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+  const reply = (content) => interaction.editReply(content)
 
   if (interaction.options.getSubcommand() === 'off') {
-    // Keep the config, so turning it back on in the same channel doesn't re-post what's already there.
-    const config = guilds[interaction.guildId]?.[store]
-    if (config) config.off = true
-    save()
+    await subs.off(interaction.guildId, feed)
     return reply(`${what} announcements are off.`)
   }
 
@@ -156,13 +139,9 @@ async function handleCommand(interaction) {
     return reply(`I need View Channel, Send Messages and Embed Links in ${channel}.`)
   }
 
-  const old = guilds[interaction.guildId]?.[store]
-  guilds[interaction.guildId] ??= {}
-  // A new channel gets the running giveaways; the same channel already has them.
-  guilds[interaction.guildId][store] = { channelId: channel.id, posted: old?.channelId === channel.id ? old.posted : [] }
-  save()
+  await subs.subscribe(interaction.guildId, feed, channel.id)
   await reply(`${what} will be posted in ${channel}.`)
-  poll() // Announce a giveaway that's already running.
+  poll() // Announce what's already running.
 }
 
 const day = (date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -196,39 +175,31 @@ async function showCalendar(interaction) {
   await interaction.editReply({ embeds: [embed] })
 }
 
-// Serialize polls so a /set during a running poll can't double-post.
-let polling = Promise.resolve()
-function poll() {
-  polling = polling.then(async () => {
-    for (const store of Object.keys(STORES)) {
-      // Catch per store, so one failing store neither skips the others nor breaks the chain.
-      await checkGiveaways(store).catch((err) => console.error(`${STORES[store].what} check failed:`, err))
+async function poll() {
+  for (const [feed, { what, fetch }] of Object.entries(FEEDS)) {
+    // Catch per feed, so one failing feed doesn't skip the others.
+    try {
+      await subs.announce(feed, await fetch(), (channelId, announcement) => send(feed, channelId, announcement))
+    } catch (err) {
+      console.error(`${what} check failed:`, err)
     }
-  })
+  }
 }
 
-async function checkGiveaways(store) {
-  const { heading, color, fetch, claim } = STORES[store]
-  for (const giveaway of await fetch()) {
-    const embed = new EmbedBuilder()
-      .setColor(color)
-      .setTitle(`${heading}: ${giveaway.title}`.slice(0, 256))
-      .setURL(giveaway.url)
-      .setDescription(claim + (giveaway.endDate ? `\nEnds ${time(giveaway.endDate, 'R')}.` : ''))
-      .setImage(giveaway.image)
-
-    for (const [guildId, stores] of Object.entries(guilds)) {
-      const config = stores[store]
-      if (!config || config.off || config.posted?.includes(giveaway.key)) continue
-      try {
-        const channel = await client.channels.fetch(config.channelId)
-        await channel.send({ embeds: [embed] })
-        config.posted = [...(config.posted ?? []), giveaway.key].slice(-MAX_POSTED)
-        save()
-      } catch (err) {
-        console.error(`Posting to guild ${guildId} failed:`, err.message)
-      }
-    }
+async function send(feed, channelId, announcement) {
+  const { heading, color, claim } = FEEDS[feed]
+  const embed = new EmbedBuilder()
+    .setColor(color)
+    .setTitle(`${heading}: ${announcement.title}`.slice(0, 256))
+    .setURL(announcement.url)
+    .setDescription(claim + (announcement.endDate ? `\nEnds ${time(announcement.endDate, 'R')}.` : ''))
+    .setImage(announcement.image)
+  try {
+    const channel = await client.channels.fetch(channelId)
+    await channel.send({ embeds: [embed] })
+  } catch (err) {
+    if (err.code === RESTJSONErrorCodes.UnknownChannel) return 'gone'
+    throw err
   }
 }
 
