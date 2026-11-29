@@ -1,3 +1,5 @@
+// Any and all links in here are dependent on Steam not changing their endpoints.
+
 // Games (category1=998) that are free (maxprice=free) because of a discount (specials=1).
 const SEARCH_URL =
   'https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=998&json=1&cc=us&l=english'
