@@ -61,7 +61,7 @@ const STORES = {
   },
 }
 
-// { [guildId]: { [store]: { channelId, posted: [giveawayKey] } } }
+// { [guildId]: { [store]: { channelId, posted: [giveawayKey], off? } } }
 let guilds = {}
 try {
   guilds = JSON.parse(readFileSync(DATA_FILE, 'utf8'))
@@ -143,7 +143,9 @@ async function handleCommand(interaction) {
   const reply = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral })
 
   if (interaction.options.getSubcommand() === 'off') {
-    delete guilds[interaction.guildId]?.[store]
+    // Keep the config, so turning it back on in the same channel doesn't re-post what's already there.
+    const config = guilds[interaction.guildId]?.[store]
+    if (config) config.off = true
     save()
     return reply(`${what} announcements are off.`)
   }
@@ -154,8 +156,10 @@ async function handleCommand(interaction) {
     return reply(`I need View Channel, Send Messages and Embed Links in ${channel}.`)
   }
 
+  const old = guilds[interaction.guildId]?.[store]
   guilds[interaction.guildId] ??= {}
-  guilds[interaction.guildId][store] = { channelId: channel.id, posted: [] }
+  // A new channel gets the running giveaways; the same channel already has them.
+  guilds[interaction.guildId][store] = { channelId: channel.id, posted: old?.channelId === channel.id ? old.posted : [] }
   save()
   await reply(`${what} will be posted in ${channel}.`)
   poll() // Announce a giveaway that's already running.
@@ -215,7 +219,7 @@ async function checkGiveaways(store) {
 
     for (const [guildId, stores] of Object.entries(guilds)) {
       const config = stores[store]
-      if (!config || config.posted?.includes(giveaway.key)) continue
+      if (!config || config.off || config.posted?.includes(giveaway.key)) continue
       try {
         const channel = await client.channels.fetch(config.channelId)
         await channel.send({ embeds: [embed] })
