@@ -81,10 +81,12 @@ test('throws on an unexpected marketing messages response', async () => {
   await assert.rejects(fetchFreeWeekends(fakeFetch(null, 500)), /Steam request failed: 500/)
 })
 
-// Answers the marketing messages URL with `messages`, and appdetails URLs from `apps`.
+// Answers the marketing messages URL with `messages`, and appdetails URLs from
+// `apps`.
 const fakeSteam = (messages, apps) => async (url) => {
   if (url.includes('GetActiveMarketingMessages')) return { ok: true, status: 200, json: async () => ({ response: { messages } }) }
   const appId = new URL(url).searchParams.get('appids')
+
   if (!(appId in apps)) return { ok: false, status: 500 }
   return { ok: true, status: 200, json: async () => ({ [appId]: { success: true, data: apps[appId] } }) }
 }

@@ -22,7 +22,8 @@ import { openSubscriptions } from './subscriptions.js'
 
 const POLL_MS = 30 * 60 * 1000
 
-// Keys are the feed names in data.json; `what` is the plural used in command texts.
+// Keys are the feed names in data.json; `what` is the plural used in command
+// texts.
 const FEEDS = {
   gog: {
     command: 'gog-giveaways',
@@ -81,6 +82,7 @@ const commands = Object.values(FEEDS).map(({ command, what }) =>
     )
     .addSubcommand((sub) => sub.setName('off').setDescription(`Stop posting ${what}`)),
 )
+
 commands.push(
   new SlashCommandBuilder().setName(CALENDAR_COMMAND).setDescription('Show the upcoming Steam sales, Fests and Next Fests'),
 )
@@ -112,18 +114,23 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 })
 
-// Emitted when the bot is kicked or the guild is deleted; outages emit GuildUnavailable instead.
+// Emitted when the bot is kicked or the guild is deleted; outages emit
+// GuildUnavailable instead.
 client.on(Events.GuildDelete, (guild) => {
   subs.forget(guild.id).catch((err) => console.error(`Forgetting guild ${guild.id} failed:`, err))
 })
 
-async function handleCommand(interaction) {
+const handleCommand = async (interaction) => {
   if (!interaction.isChatInputCommand()) return
   if (interaction.commandName === CALENDAR_COMMAND) return showCalendar(interaction)
+
   const feed = Object.keys(FEEDS).find((key) => FEEDS[key].command === interaction.commandName)
   if (!feed) return
+
   const { what } = FEEDS[feed]
-  // Subscription changes wait for a running announce, which can take longer than the 3 seconds Discord waits.
+
+  // Subscription changes wait for a running announce, which can take longer
+  // than the 3 seconds Discord waits.
   await interaction.deferReply({ flags: MessageFlags.Ephemeral })
   const reply = (content) => interaction.editReply(content)
 
@@ -134,6 +141,7 @@ async function handleCommand(interaction) {
 
   const channel = interaction.options.getChannel('channel', true)
   const perms = channel.permissionsFor(interaction.guild.members.me)
+
   if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
     return reply(`I need View Channel, Send Messages and Embed Links in ${channel}.`)
   }
@@ -143,10 +151,12 @@ async function handleCommand(interaction) {
   poll() // Announce what's already running.
 }
 
-async function showCalendar(interaction) {
+const showCalendar = async (interaction) => {
   // Fetching can take longer than the 3 seconds Discord waits for a reply.
   await interaction.deferReply()
+
   let description
+
   try {
     description = await fetchSteamCalendarText()
   } catch (err) {
@@ -163,7 +173,7 @@ async function showCalendar(interaction) {
   await interaction.editReply({ embeds: [embed] })
 }
 
-async function poll() {
+const poll = async () => {
   for (const [feed, { what, fetch }] of Object.entries(FEEDS)) {
     // Catch per feed, so one failing feed doesn't skip the others.
     try {
@@ -174,7 +184,7 @@ async function poll() {
   }
 }
 
-async function send(feed, channelId, announcement) {
+const send = async (feed, channelId, announcement) => {
   const { heading, color, claim } = FEEDS[feed]
   const embed = new EmbedBuilder()
     .setColor(color)
@@ -182,6 +192,7 @@ async function send(feed, channelId, announcement) {
     .setURL(announcement.url)
     .setDescription(claim + (announcement.endDate ? `\nEnds ${time(announcement.endDate, 'R')}.` : ''))
     .setImage(announcement.image)
+
   try {
     const channel = await client.channels.fetch(channelId)
     await channel.send({ embeds: [embed] })

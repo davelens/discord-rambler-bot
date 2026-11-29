@@ -9,7 +9,7 @@ const tempFile = () => join(mkdtempSync(join(tmpdir(), 'subscriptions-')), 'data
 const items = (...keys) => keys.map((key) => ({ key }))
 
 // A send that records [channelId, key] for each call.
-function recorder() {
+const recorder = () => {
   const sent = []
   const send = async (channelId, { key }) => { sent.push([channelId, key]) }
   return { sent, send }
