@@ -1,7 +1,4 @@
-# discord-rambler-bot
-
-Posts free-to-keep game giveaways from GOG and Steam, Steam free weekends, and Steam events (sales, Fests, Next Fest) to Discord channels picked by server admins.
-`/steam-calendar` shows the upcoming Steam events.
+# Rambler, the Rambling Reviews bot
 
 ## Setup
 
