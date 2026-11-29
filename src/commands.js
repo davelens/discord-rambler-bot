@@ -1,0 +1,28 @@
+// The command handler: finds the slash commands of the bot.
+//
+// Its responsibility:
+// - Import each .js file in commands/. Each file default-exports
+//   { data, execute(interaction, ctx) }, where data is a SlashCommandBuilder.
+// - Return them in a Map with the command name as key, so that index.js can
+//   register them and send each interaction to its command.
+// - Stop with an error when two files use the same command name.
+//
+// To add a command, add a file to commands/. No change is necessary here or
+// in index.js.
+import { readdirSync } from 'node:fs'
+
+const DIR = new URL('./commands/', import.meta.url)
+
+export const loadCommands = async () => {
+  const commands = new Map()
+
+  for (const file of readdirSync(DIR).filter((f) => f.endsWith('.js'))) {
+    const { default: command } = await import(new URL(file, DIR))
+    const { name } = command.data
+
+    if (commands.has(name)) throw new Error(`Command /${name} is defined twice (${file})`)
+    commands.set(name, command)
+  }
+
+  return commands
+}

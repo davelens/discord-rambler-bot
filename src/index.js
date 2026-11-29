@@ -1,91 +1,12 @@
-import {
-  ChannelType,
-  Client,
-  EmbedBuilder,
-  Events,
-  GatewayIntentBits,
-  InteractionContextType,
-  MessageFlags,
-  PermissionFlagsBits,
-  RESTJSONErrorCodes,
-  SlashCommandBuilder,
-  time,
-} from 'discord.js'
-import { fetchGiveaway as fetchGogGiveaway } from './gog.js'
-import { CALENDAR_URL as STEAM_CALENDAR_URL, fetchCalendarText as fetchSteamCalendarText } from './steam/calendar.js'
-import {
-  fetchEvents as fetchSteamEvents,
-  fetchFreeWeekends as fetchSteamFreeWeekends,
-  fetchGiveaways as fetchSteamGiveaways,
-} from './steam/feeds.js'
+import { Client, EmbedBuilder, Events, GatewayIntentBits, RESTJSONErrorCodes, time } from 'discord.js'
+import { loadCommands } from './commands.js'
+import { FEEDS } from './feeds.js'
 import { openSubscriptions } from './subscriptions.js'
 
 const POLL_MS = 30 * 60 * 1000
 
-// Keys are the feed names in data.json; `what` is the plural used in command
-// texts.
-const FEEDS = {
-  gog: {
-    command: 'gog-giveaways',
-    what: 'GOG giveaways',
-    heading: 'Free on GOG',
-    color: 0x86328a,
-    fetch: async () => [await fetchGogGiveaway()].filter(Boolean),
-    claim: 'Claim it from the [GOG homepage](https://www.gog.com/).',
-  },
-  steam: {
-    command: 'steam-giveaways',
-    what: 'Steam giveaways',
-    heading: 'Free on Steam',
-    color: 0x1b2838,
-    fetch: fetchSteamGiveaways,
-    claim: 'Add it to your account from its store page.',
-  },
-  'steam-free-weekends': {
-    command: 'steam-free-weekends',
-    what: 'Steam free weekends',
-    heading: 'Free weekend on Steam',
-    color: 0x1b2838,
-    fetch: fetchSteamFreeWeekends,
-    claim: 'Play it for free from its store page. You do not keep it afterwards.',
-  },
-  'steam-events': {
-    command: 'steam-events',
-    what: 'Steam events',
-    heading: 'Now on Steam',
-    color: 0x1b2838,
-    fetch: fetchSteamEvents,
-    claim: 'See the deals on the Steam store.',
-  },
-}
-
 const subs = openSubscriptions(process.env.DATA_FILE ?? 'data.json')
-
-const CALENDAR_COMMAND = 'steam-calendar'
-const commands = Object.values(FEEDS).map(({ command, what }) =>
-  new SlashCommandBuilder()
-    .setName(command)
-    .setDescription(`Configure ${what} announcements`)
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .setContexts(InteractionContextType.Guild)
-    .addSubcommand((sub) =>
-      sub
-        .setName('set')
-        .setDescription(`Post ${what} in a channel`)
-        .addChannelOption((opt) =>
-          opt
-            .setName('channel')
-            .setDescription('Channel to post in')
-            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-            .setRequired(true),
-        ),
-    )
-    .addSubcommand((sub) => sub.setName('off').setDescription(`Stop posting ${what}`)),
-)
-
-commands.push(
-  new SlashCommandBuilder().setName(CALENDAR_COMMAND).setDescription('Show the upcoming Steam sales, Fests and Next Fests'),
-)
+const commands = await loadCommands()
 
 // Last-resort net: log instead of letting a stray rejection kill the bot.
 process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err))
@@ -97,20 +18,24 @@ client.on(Events.Error, (err) => console.error('Discord client error:', err))
 
 client.once(Events.ClientReady, async (c) => {
   console.log(`Logged in as ${c.user.tag}`)
+
   poll()
   setInterval(poll, POLL_MS)
+
   try {
-    await c.application.commands.set(commands)
+    await c.application.commands.set([...commands.values()].map(({ data }) => data))
   } catch (err) {
     console.error('Registering slash commands failed:', err)
   }
 })
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.isChatInputCommand()) return
+
   try {
-    await handleCommand(interaction)
+    await commands.get(interaction.commandName)?.execute(interaction, { subs, poll })
   } catch (err) {
-    console.error('Handling interaction failed:', err)
+    console.error(`Handling /${interaction.commandName} failed:`, err)
   }
 })
 
@@ -119,59 +44,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
 client.on(Events.GuildDelete, (guild) => {
   subs.forget(guild.id).catch((err) => console.error(`Forgetting guild ${guild.id} failed:`, err))
 })
-
-const handleCommand = async (interaction) => {
-  if (!interaction.isChatInputCommand()) return
-  if (interaction.commandName === CALENDAR_COMMAND) return showCalendar(interaction)
-
-  const feed = Object.keys(FEEDS).find((key) => FEEDS[key].command === interaction.commandName)
-  if (!feed) return
-
-  const { what } = FEEDS[feed]
-
-  // Subscription changes wait for a running announce, which can take longer
-  // than the 3 seconds Discord waits.
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral })
-  const reply = (content) => interaction.editReply(content)
-
-  if (interaction.options.getSubcommand() === 'off') {
-    await subs.off(interaction.guildId, feed)
-    return reply(`${what} announcements are off.`)
-  }
-
-  const channel = interaction.options.getChannel('channel', true)
-  const perms = channel.permissionsFor(interaction.guild.members.me)
-
-  if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
-    return reply(`I need View Channel, Send Messages and Embed Links in ${channel}.`)
-  }
-
-  await subs.subscribe(interaction.guildId, feed, channel.id)
-  await reply(`${what} will be posted in ${channel}.`)
-  poll() // Announce what's already running.
-}
-
-const showCalendar = async (interaction) => {
-  // Fetching can take longer than the 3 seconds Discord waits for a reply.
-  await interaction.deferReply()
-
-  let description
-
-  try {
-    description = await fetchSteamCalendarText()
-  } catch (err) {
-    console.error('Steam calendar fetch failed:', err)
-    return interaction.editReply('Could not read the Steam calendar. Try again later.')
-  }
-
-  const embed = new EmbedBuilder()
-    .setColor(0x1b2838)
-    .setTitle('Steam event calendar')
-    .setURL(STEAM_CALENDAR_URL)
-    .setDescription(description.slice(0, 4096))
-    .setFooter({ text: 'Events usually start and end at 10AM Pacific.' })
-  await interaction.editReply({ embeds: [embed] })
-}
 
 const poll = async () => {
   for (const [feed, { what, fetch }] of Object.entries(FEEDS)) {
