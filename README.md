@@ -20,7 +20,7 @@ Members with `Manage Server`-permissions can run:
 - `/steam-giveaways off`: stop posting Steam giveaways
 - `/steam-free-weekends set channel:#free-weekends`: post Steam free weekends there
 - `/steam-free-weekends off`: stop posting Steam free weekends
-- `/steam-events set channel:#steam-events`: post each Steam event there when it starts
+- `/steam-events set channel:#steam-events`: post each official Steam event there when it starts; the bot then asks if it should also post third-party sales events (pick in the menu, then Save)
 - `/steam-events off`: stop posting Steam events
 
 Everyone can run `/steam-calendar` to show the upcoming Steam sales, Fests and Next Fests.
@@ -52,8 +52,10 @@ This is as of yet untested: it is unknown if every free weekend gets such a mess
 
 #### Steam events
 
-The marketing messages above also announce Steam's own events when they start. Such a message links to an app of type `advertising` (for example `Steam Black Friday 2026`); the bot gets its name and artwork from `https://store.steampowered.com/api/appdetails?appids=<id>`.
-This is confirmed for Black Friday 2026 only. It is unknown if every Fest gets such a message; compare the posts with `/steam-calendar`.
+The marketing messages above also announce sales events when they start. Such a message links to an app of type `advertising` (for example `Steam Black Friday 2026`); the bot gets its name and artwork from `https://store.steampowered.com/api/appdetails?appids=<id>`.
+These messages announce Steam's own events, but also third-party sales events that a publisher or partner hosts on Steam (for example VR Forever, hosted by Creature and Future Friends Games).
+An event is official when its app name contains the name of an event on the [Steam calendar](#steam-calendar): `Steam Black Friday 2026` contains `Black Friday 2026`. All other events are third-party sales events. A channel gets those only when they were picked in the question of its `set` command.
+This is confirmed for Black Friday 2026 and VR Forever only. It is unknown if every Fest gets such a message, and if its app name contains its name on the calendar; compare the posts with `/steam-calendar`.
 
 #### Steam calendar
 

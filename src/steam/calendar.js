@@ -1,7 +1,8 @@
 // The Steam calendar: the text of /steam-calendar.
 //
 // - Read Valve's Upcoming Steam Events page, and get the name and dates of
-//   each announced event from its HTML.
+//   each announced event from its HTML (fetchCalendar(), also used by
+//   feeds.js to tell official Steam events from third-party sales events).
 // - Return one line per event that has not ended, by start date. Running
 //   events get "(now)".
 // - Log a warning for each event with dates that it cannot read.
@@ -60,10 +61,10 @@ const parseRange = (text, defaultYear) => {
 
 const day = (date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-// Returns one line per announced Steam event that has not ended, by start date;
-// events without dates (TBD) come last.
+// Returns the announced Steam events as { name, start, end }; start and end
+// are null when the dates are TBD.
 // Throws when the page doesn't look like we expect.
-export const fetchCalendarText = async (fetchFn = fetch, now = new Date()) => {
+export const fetchCalendar = async (fetchFn = fetch) => {
   const html = await (await get(fetchFn, CALENDAR_URL)).text()
   const events = []
   const add = (name, dates, year) => {
@@ -94,7 +95,14 @@ export const fetchCalendarText = async (fetchFn = fetch, now = new Date()) => {
   }
 
   if (!events.length) throw new Error('Steam events page has no events')
+  return events
+}
 
+// Returns one line per announced Steam event that has not ended, by start date;
+// events without dates (TBD) come last.
+// Throws when the page doesn't look like we expect.
+export const fetchCalendarText = async (fetchFn = fetch, now = new Date()) => {
+  const events = await fetchCalendar(fetchFn)
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
   const lines = events
     .filter((e) => !e.end || e.end >= today)

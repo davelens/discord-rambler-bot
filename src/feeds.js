@@ -5,8 +5,9 @@
 // - the name of its slash command
 // - the texts and color of its embeds
 // - its fetch function
-// - optionally, the kinds of announcements a subscription can opt in to; the
-//   fetch function sets `kind` on those announcements
+// - optionally, the kinds of announcements a subscription can opt in to, and
+//   the text that tells what is always posted; the fetch function sets `kind`
+//   on those announcements
 //
 // The fetch functions are in gog.js and steam/feeds.js. index.js uses this
 // list to poll and post, and feed-command.js uses it to build the commands.
@@ -35,7 +36,8 @@ export const FEEDS = {
     heading: 'Free on Steam',
     color: 0x1b2838,
     fetch: fetchSteamGiveaways,
-    kinds: { dlc: 'DLC', software: 'software' },
+    always: 'Free games are always posted.',
+    kinds: { dlc: 'free DLC', software: 'free software' },
     claim: 'Add it to your account from its store page.',
   },
   'steam-free-weekends': {
@@ -52,6 +54,8 @@ export const FEEDS = {
     heading: 'Now on Steam',
     color: 0x1b2838,
     fetch: fetchSteamEvents,
+    always: 'Official Steam events are always posted.',
+    kinds: { 'third-party': 'third-party sales events' },
     claim: 'See the deals on the Steam store.',
   },
 }

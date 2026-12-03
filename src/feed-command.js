@@ -27,13 +27,13 @@ import { FEEDS } from './feeds.js'
 const ANSWER_MS = 5 * 60 * 1000
 
 export const feedCommand = (feed) => {
-  const { command, what, kinds = {} } = FEEDS[feed]
+  const { command, what, always, kinds = {} } = FEEDS[feed]
 
   // Asks which kinds to post in the channel, besides the announcements without
   // a kind. Returns the chosen kinds, or null when there was no answer.
   const askKinds = async (reply, channel) => {
     const message = await reply({
-      content: `What should I post in ${channel}? Free games are always posted.`,
+      content: `What should I post in ${channel}? ${always}`,
       components: [
         new ActionRowBuilder().addComponents(
           new StringSelectMenuBuilder()
@@ -41,7 +41,7 @@ export const feedCommand = (feed) => {
             .setPlaceholder('Also post...')
             .setMinValues(0)
             .setMaxValues(Object.keys(kinds).length)
-            .addOptions(Object.entries(kinds).map(([kind, label]) => ({ label: `Free ${label}`, value: kind }))),
+            .addOptions(Object.entries(kinds).map(([kind, label]) => ({ label: label[0].toUpperCase() + label.slice(1), value: kind }))),
         ),
         new ActionRowBuilder().addComponents(
           new ButtonBuilder().setCustomId('save').setLabel('Save').setStyle(ButtonStyle.Primary),

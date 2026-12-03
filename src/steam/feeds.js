@@ -5,13 +5,15 @@
 //   that are 100% off.
 // - fetchFreeWeekends(): read the popups of the Steam client for free
 //   weekends.
-// - fetchEvents(): read the same popups for Steam's own sales and Fests.
+// - fetchEvents(): read the same popups for sales and Fests. Events that are
+//   not on the Steam calendar get the kind 'third-party'.
 // - Return each as announcements { key, title, url, image, endDate }, and
 //   throw when the response of Steam has an unknown format.
 // - Give get() to calendar.js, so all Steam requests use the same timeout.
 //
 // Any and all links in here are dependent on Steam not changing their
 // endpoints. See the README for how each feed works.
+import { fetchCalendar } from './calendar.js'
 
 // Items that are free (maxprice=free) because of a discount (specials=1), per
 // store category: games, DLC and software. Games have no kind; subscriptions
@@ -142,13 +144,20 @@ const linkUrl = (msg) => {
   }
 }
 
-// Returns Steam's own events (sales, Fests, Next Fest) that are running right
-// now.
-// shortcut: only seen with Black Friday 2026; Fests are assumed to get a popup
-// too. Compare with /steam-calendar.
-// Throws when Steam's response doesn't look like we expect.
+// "Dinos vs. Robots Fest" to "dinos vs robots fest".
+const normalize = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+// Returns the sales and Fests that are running right now: Steam's own events,
+// and third-party sales events (kind 'third-party').
+// shortcut: only seen with Black Friday 2026 and VR Forever; Fests are assumed
+// to get a popup too. Compare with /steam-calendar.
+// shortcut: an event is official when its app name contains the name of an
+// event on the Steam calendar ("Steam Black Friday 2026" has "Black Friday
+// 2026"); match on dates when Valve names them differently.
+// Throws when Steam's response or the calendar doesn't look like we expect.
 export const fetchEvents = async (fetchFn = fetch) => {
   const events = new Map()
+  const official = (await fetchCalendar(fetchFn)).map(({ name }) => normalize(name))
 
   for (const msg of await fetchMessages(fetchFn)) {
     const appId = msg?.associated_id
@@ -180,7 +189,9 @@ export const fetchEvents = async (fetchFn = fetch) => {
     if (!eventInfo) continue
 
     const url = linkUrl(msg) ?? `https://store.steampowered.com/app/${appId}/`
-    events.set(key, { key, ...eventInfo, url, endDate: new Date(msg.end_date * 1000) })
+    const title = normalize(eventInfo.title)
+    const kind = official.some((name) => ` ${title} `.includes(` ${name} `)) ? null : 'third-party'
+    events.set(key, { key, ...eventInfo, url, endDate: new Date(msg.end_date * 1000), kind })
   }
 
   return [...events.values()]

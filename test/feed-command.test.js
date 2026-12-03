@@ -40,7 +40,7 @@ test('set asks which kinds to post and subscribes with the last selection on Sav
   let polled = false
   await feedCommand('steam').execute(interaction, { subs, poll: () => { polled = true } })
   assert.deepEqual(subs.calls, [['g1', 'steam', 'c1', ['dlc']]])
-  assert.equal(interaction.replies.at(-1).content, 'Steam giveaways (with DLC) will be posted in #c1.')
+  assert.equal(interaction.replies.at(-1).content, 'Steam giveaways (with free DLC) will be posted in #c1.')
   assert.ok(polled)
 })
 

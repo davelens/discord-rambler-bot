@@ -19,6 +19,10 @@ _Avoid_: Giveaway (for items that are not free to keep)
 A sale, Fest or Next Fest that Steam runs.
 _Avoid_: Sale (for a Fest)
 
+**Third-party sales event**:
+A sale or Fest on Steam that a publisher or partner hosts, not Valve. It is not on the Steam calendar.
+_Avoid_: Steam event (for a third-party sales event)
+
 **Steam calendar**:
 Valve's list of announced Steam events with their dates.
 
