@@ -16,7 +16,7 @@ Members with `Manage Server`-permissions can run:
 
 - `/gog-giveaways set channel:#free-games`: post GOG giveaways there
 - `/gog-giveaways off`: stop posting GOG giveaways
-- `/steam-giveaways set channel:#free-games`: post Steam giveaways there
+- `/steam-giveaways set channel:#free-games`: post Steam giveaways there; the bot then asks if it should also post free DLC and/or software (pick in the menu, then Save)
 - `/steam-giveaways off`: stop posting Steam giveaways
 - `/steam-free-weekends set channel:#free-weekends`: post Steam free weekends there
 - `/steam-free-weekends off`: stop posting Steam free weekends
@@ -40,8 +40,9 @@ GOG can add that section before the giveaway goes live, so the bot also fetches 
 
 #### Steam
 
-Steam has no API for this either, but its store search can filter on games (`category1=998`) that are free (`maxprice=free`) because of a discount (`specials=1`).
-[This URL](https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=998&json=1&cc=us&l=english) returns those as JSON with only a name and logo per game; the bot reads the app ID from the logo URL.
+Steam has no API for this either, but its store search can filter on items that are free (`maxprice=free`) because of a discount (`specials=1`).
+[This URL](https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=998&json=1&cc=us&l=english) returns those as JSON with only a name and logo per item; the bot reads the app ID from the logo URL.
+The bot does this search for games (`category1=998`), DLC (`category1=21`) and software (`category1=994`). A channel gets DLC and software only when they were picked in the question of its `set` command.
 
 #### Steam free weekends
 

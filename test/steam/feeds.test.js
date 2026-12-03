@@ -17,7 +17,21 @@ test('returns free games with their app ID', async () => {
     url: 'https://store.steampowered.com/app/42/',
     image: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/42/header.jpg',
     endDate: null,
+    kind: null,
   }])
+})
+
+test('marks DLC and software by the category they were found in', async () => {
+  const byCategory = {
+    998: [{ name: 'Game', logo: logo('apps/1/a') }],
+    21: [{ name: 'Costume Pack', logo: logo('apps/2/b') }, { name: 'Game', logo: logo('apps/1/a') }],
+    994: [{ name: 'Tool', logo: logo('apps/3/c') }],
+  }
+  const fetchFn = async (url) => ({
+    ok: true, status: 200, json: async () => ({ items: byCategory[new URL(url).searchParams.get('category1')] }),
+  })
+  const result = (await fetchGiveaways(fetchFn)).map(({ key, kind }) => [key, kind])
+  assert.deepEqual(result, [['1', null], ['2', 'dlc'], ['3', 'software']])
 })
 
 test('skips items that are not apps or have no name', async (t) => {

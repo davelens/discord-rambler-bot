@@ -1,7 +1,8 @@
 // The Steam feeds: finds the free games, free weekends and Steam events that
 // run now.
 //
-// - fetchGiveaways(): read the Steam store search for games that are 100% off.
+// - fetchGiveaways(): read the Steam store search for games, DLC and software
+//   that are 100% off.
 // - fetchFreeWeekends(): read the popups of the Steam client for free
 //   weekends.
 // - fetchEvents(): read the same popups for Steam's own sales and Fests.
@@ -12,10 +13,12 @@
 // Any and all links in here are dependent on Steam not changing their
 // endpoints. See the README for how each feed works.
 
-// Games (category1=998) that are free (maxprice=free) because of a discount
-// (specials=1).
+// Items that are free (maxprice=free) because of a discount (specials=1), per
+// store category: games, DLC and software. Games have no kind; subscriptions
+// opt in to the other kinds.
 const SEARCH_URL =
-  'https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=998&json=1&cc=us&l=english'
+  'https://store.steampowered.com/search/results/?maxprice=free&specials=1&json=1&cc=us&l=english&category1='
+const CATEGORIES = [[998, null], [21, 'dlc'], [994, 'software']]
 // The popups the Steam client shows, which include free weekend announcements.
 const MESSAGES_URL =
   'https://api.steampowered.com/IMarketingMessagesService/GetActiveMarketingMessages/v1/?input_json=' +
@@ -38,10 +41,22 @@ const app = (appId, title) => ({
   image: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
 })
 
-// Returns the games that are 100% off right now.
+// Returns the games, DLC and software that are 100% off right now.
 // Throws when Steam's response doesn't look like we expect.
 export const fetchGiveaways = async (fetchFn = fetch) => {
-  const body = await getJson(fetchFn, SEARCH_URL)
+  const giveaways = new Map()
+
+  for (const [category, kind] of CATEGORIES) {
+    for (const giveaway of await search(fetchFn, category)) {
+      if (!giveaways.has(giveaway.key)) giveaways.set(giveaway.key, { ...giveaway, kind })
+    }
+  }
+
+  return [...giveaways.values()]
+}
+
+const search = async (fetchFn, category) => {
+  const body = await getJson(fetchFn, SEARCH_URL + category)
 
   if (!Array.isArray(body?.items)) throw new Error('Steam search has no items list')
 

@@ -17,7 +17,7 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 const MAX_POSTED = 50
 
 // Stored as:
-// { [guildId]: { [feed]: { channelId, posted: [announcementKey], off? } } }
+// { [guildId]: { [feed]: { channelId, posted: [announcementKey], kinds?, off? } } }
 export const openSubscriptions = (file) => {
   let guilds = {}
   try {
@@ -42,12 +42,14 @@ export const openSubscriptions = (file) => {
   }
 
   return {
-    subscribe: queued((guildId, feed, channelId) => {
+    // kinds: the kinds of announcements to get besides those without a kind.
+    subscribe: queued((guildId, feed, channelId, kinds = []) => {
       const old = guilds[guildId]?.[feed]
       guilds[guildId] ??= {}
       // A new channel gets the running announcements; the same channel already
       // has them.
       guilds[guildId][feed] = { channelId, posted: old?.channelId === channelId ? old.posted : [] }
+      if (kinds.length) guilds[guildId][feed].kinds = kinds
       save()
     }),
 
@@ -77,6 +79,7 @@ export const openSubscriptions = (file) => {
           const sub = feeds[feed]
 
           if (!sub || sub.off || sub.posted.includes(announcement.key)) continue
+          if (announcement.kind && !sub.kinds?.includes(announcement.kind)) continue
           try {
             if ((await send(sub.channelId, announcement)) === 'gone') {
               console.warn(`Channel ${sub.channelId} of guild ${guildId} is gone, turning ${feed} off.`)

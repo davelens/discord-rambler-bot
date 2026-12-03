@@ -25,6 +25,20 @@ test('a new subscription gets the running announcements once', async () => {
   assert.deepEqual(sent, [['c1', 'a'], ['c1', 'b']])
 })
 
+test('announcements with a kind go only to subscriptions that chose that kind', async () => {
+  const subs = openSubscriptions(tempFile())
+  const { sent, send } = recorder()
+  const announcements = [{ key: 'game' }, { key: 'pack', kind: 'dlc' }, { key: 'tool', kind: 'software' }]
+  await subs.subscribe('g1', 'steam', 'c1')
+  await subs.subscribe('g2', 'steam', 'c2', ['dlc'])
+  await subs.announce('steam', announcements, send)
+  assert.deepEqual(sent, [['c1', 'game'], ['c2', 'game'], ['c2', 'pack']])
+  // Opting in later still gets the running ones.
+  await subs.subscribe('g1', 'steam', 'c1', ['software'])
+  await subs.announce('steam', announcements, send)
+  assert.deepEqual(sent.slice(3), [['c1', 'tool']])
+})
+
 test('subscribing the same channel again keeps what was posted, a new channel gets it again', async () => {
   const subs = openSubscriptions(tempFile())
   const { sent, send } = recorder()
