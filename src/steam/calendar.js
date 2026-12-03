@@ -17,10 +17,9 @@ export const CALENDAR_URL = 'https://partner.steamgames.com/doc/marketing/upcomi
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const ENTITIES = { amp: '&', quot: '"', '#39': "'", nbsp: ' ', lt: '<', gt: '>' }
+export const decodeEntities = (html) => html.replace(/&(\w+|#\d+);/g, (m, e) => ENTITIES[e] ?? m)
 const stripTags = (html) =>
-  html
-  .replace(/<[^>]+>/g, ' ')
-  .replace(/&(\w+|#\d+);/g, (m, e) => ENTITIES[e] ?? m)
+  decodeEntities(html.replace(/<[^>]+>/g, ' '))
   .replace(/\s+/g, ' ')
   .trim()
 

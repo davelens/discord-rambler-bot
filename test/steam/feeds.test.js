@@ -98,8 +98,13 @@ test('throws on an unexpected marketing messages response', async () => {
 // Answers the marketing messages URL with `messages`, and appdetails URLs from
 // `apps`.
 const CALENDAR = 'Intro.<h2>Black Friday 2026</h2>From November 26th through November 30th.<h2>Next Fest | June 14 - 21, 2027</h2>'
+const SALE_PAGES = {
+  'https://store.steampowered.com/sale/vr': '<div data-partnereventstore="[{&quot;event_name&quot;:&quot;VR Forever Festival 2026&quot;}]"></div>',
+  'https://store.steampowered.com/sale/odd': '<div>No event data.</div>',
+}
 const fakeSteam = (messages, apps) => async (url) => {
   if (url.includes('partner.steamgames.com')) return { ok: true, status: 200, text: async () => CALENDAR }
+  if (url in SALE_PAGES) return { ok: true, status: 200, text: async () => SALE_PAGES[url] }
   if (url.includes('GetActiveMarketingMessages')) return { ok: true, status: 200, json: async () => ({ response: { messages } }) }
   const appId = new URL(url).searchParams.get('appids')
 
@@ -112,7 +117,7 @@ const eventMessage = (fields) => ({
   template_vars_json: '{"linkurl": "http://store.steampowered.com/specials/"}', ...fields,
 })
 
-test('returns events from popups for advertising apps, with their artwork; events not on the calendar are third-party', async (t) => {
+test('returns events from popups for advertising apps, with their artwork and sale page name; events not on the calendar are third-party', async (t) => {
   t.mock.method(console, 'log', () => {})
   t.mock.method(console, 'warn', () => {})
   const messages = [
@@ -123,13 +128,15 @@ test('returns events from popups for advertising apps, with their artwork; event
     eventMessage({ associated_id: 903 }), // Lookup fails.
     eventMessage({ associated_id: 900, type: 14 }), // A free weekend.
     eventMessage({ association_type: 0, associated_id: 0 }),
-    eventMessage({ associated_id: 904 }),
+    eventMessage({ associated_id: 904, template_vars_json: '{"linkurl": "https://store.steampowered.com/sale/vr"}' }),
+    eventMessage({ associated_id: 905, template_vars_json: '{"linkurl": "https://store.steampowered.com/sale/odd"}' }),
   ]
   const apps = {
     900: { type: 'advertising', name: 'Steam Black Friday 2026', header_image: 'https://cdn.example/bf.jpg' },
     901: { type: 'advertising', name: 'Steam Next Fest: June 2027 Edition' },
     902: { type: 'game', name: 'Some Game' },
     904: { type: 'advertising', name: 'VR Forever Advertising App' },
+    905: { type: 'advertising', name: 'Odd Sale' },
   }
   assert.deepEqual(await fetchEvents(fakeSteam(messages, apps)), [
     {
@@ -141,9 +148,13 @@ test('returns events from popups for advertising apps, with their artwork; event
       url: 'https://store.steampowered.com/app/901/', endDate: new Date(1796061600 * 1000), kind: null,
     },
     {
-      key: '904:1796061600', title: 'VR Forever Advertising App', image: null,
-      url: 'http://store.steampowered.com/specials/', endDate: new Date(1796061600 * 1000), kind: 'third-party',
+      key: '904:1796061600', title: 'VR Forever Festival 2026', image: null,
+      url: 'https://store.steampowered.com/sale/vr', endDate: new Date(1796061600 * 1000), kind: 'third-party',
+    },
+    {
+      key: '905:1796061600', title: 'Odd Sale', image: null,
+      url: 'https://store.steampowered.com/sale/odd', endDate: new Date(1796061600 * 1000), kind: 'third-party',
     },
   ])
-  assert.equal(console.warn.mock.callCount(), 1)
+  assert.equal(console.warn.mock.callCount(), 2)
 })

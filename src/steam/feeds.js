@@ -5,15 +5,16 @@
 //   that are 100% off.
 // - fetchFreeWeekends(): read the popups of the Steam client for free
 //   weekends.
-// - fetchEvents(): read the same popups for sales and Fests. Events that are
-//   not on the Steam calendar get the kind 'third-party'.
+// - fetchEvents(): read the same popups for sales and Fests, with the event
+//   name from their sale page when they have one. Events that are not on the
+//   Steam calendar get the kind 'third-party'.
 // - Return each as announcements { key, title, url, image, endDate }, and
 //   throw when the response of Steam has an unknown format.
 // - Give get() to calendar.js, so all Steam requests use the same timeout.
 //
 // Any and all links in here are dependent on Steam not changing their
 // endpoints. See the README for how each feed works.
-import { fetchCalendar } from './calendar.js'
+import { decodeEntities, fetchCalendar } from './calendar.js'
 
 // Items that are free (maxprice=free) because of a discount (specials=1), per
 // store category: games, DLC and software. Games have no kind; subscriptions
@@ -135,6 +136,30 @@ const eventApp = async (fetchFn, appId) => {
   return eventApps.get(appId)
 }
 
+// Event names of sale pages, null for pages without one; by URL.
+const saleNames = new Map()
+
+// A /sale/ page has its event, with the real name ("VR Forever Festival
+// 2026"), as JSON in an HTML attribute. The app name can be an internal one
+// ("VR Forever Advertising App").
+const saleName = async (fetchFn, url) => {
+  if (!saleNames.has(url)) {
+    const html = await (await get(fetchFn, url)).text()
+    let name = null
+
+    try {
+      name = JSON.parse(decodeEntities(html.match(/data-partnereventstore="([^"]*)"/)[1]))[0].event_name
+    } catch {}
+    if (typeof name !== 'string' || !name) {
+      console.warn(`Steam sale page ${url} has no event name`)
+      name = null
+    }
+    saleNames.set(url, name)
+  }
+
+  return saleNames.get(url)
+}
+
 const linkUrl = (msg) => {
   try {
     const url = JSON.parse(msg.template_vars_json).linkurl
@@ -189,9 +214,20 @@ export const fetchEvents = async (fetchFn = fetch) => {
     if (!eventInfo) continue
 
     const url = linkUrl(msg) ?? `https://store.steampowered.com/app/${appId}/`
-    const title = normalize(eventInfo.title)
-    const kind = official.some((name) => ` ${title} `.includes(` ${name} `)) ? null : 'third-party'
-    events.set(key, { key, ...eventInfo, url, endDate: new Date(msg.end_date * 1000), kind })
+    let title = eventInfo.title
+
+    if (/^https?:\/\/store\.steampowered\.com\/sale\//.test(url)) {
+      try {
+        title = (await saleName(fetchFn, url)) ?? title
+      } catch (err) {
+        console.warn(`Reading Steam sale page ${url} failed:`, err.message)
+      }
+    }
+
+    // Either name can be the one that matches the calendar.
+    const names = [eventInfo.title, title].map(normalize)
+    const isOfficial = official.some((name) => names.some((n) => ` ${n} `.includes(` ${name} `)))
+    events.set(key, { key, ...eventInfo, title, url, endDate: new Date(msg.end_date * 1000), kind: isOfficial ? null : 'third-party' })
   }
 
   return [...events.values()]
