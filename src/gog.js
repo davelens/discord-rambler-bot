@@ -3,6 +3,8 @@
 // - Read the sections of the GOG homepage, and find the giveaway section.
 // - Return the game in it as an announcement { key, title, url, image,
 //   endDate }, or null when there is no giveaway.
+// - Return null too while the homepage does not show the giveaway yet: GOG
+//   adds the section before the giveaway goes live.
 // - Throw when the response of GOG has an unknown format, so that a change at
 //   GOG shows in the logs.
 //
@@ -13,14 +15,18 @@ const BASE = 'https://sections.gog.com/v1/pages/2f'
 const QUERY = '?countryCode=US&locale=en-US&currencyCode=USD'
 const TIMEOUT_MS = 30_000
 
-const getJson = async (fetchFn, url) => {
+const HOMEPAGE = 'https://www.gog.com/en'
+
+const get = async (fetchFn, url) => {
   // A hung request would stall every later poll, since polls are serialized.
   const res = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
 
   if (!res.ok) throw new Error(`GOG request failed: ${res.status} ${url}`)
 
-  return res.json()
+  return res
 }
+
+const getJson = async (fetchFn, url) => (await get(fetchFn, url)).json()
 
 const isHttpUrl = (s) => /^https?:$/.test(URL.parse(s)?.protocol)
 
@@ -60,6 +66,13 @@ export const fetchGiveaway = async (fetchFn = fetch) => {
 
   // Discord's embed validation rejects anything but absolute http(s) image
   // URLs.
+  const homepage = await (await get(fetchFn, HOMEPAGE)).text()
+
+  if (!homepage.includes('id="giveaway"')) {
+    console.log(`GOG giveaway section for ${product.title} is not on the homepage yet`)
+    return null
+  }
+
   const image = typeof product.coverHorizontal === 'string' ? product.coverHorizontal.replace(/^\/\//, 'https://') : null
 
   return {

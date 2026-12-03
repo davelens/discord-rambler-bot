@@ -35,7 +35,8 @@ Config lives in `data.json` (override with `DATA_FILE`).
 
 So GOG has little in terms of API, but there's a way to *hopefully* determine when a giveway shows up.
 [This URL](https://sections.gog.com/v1/pages/2f?countryCode=US&locale=en-US&currencyCode=USD) gives us a JSON object with all active page sections listed.
-There is *supposedly* a `sectionType` value of `GIVEAWAY_SECTION` when one is active, which the bot attempts to read out. This is as of yet untested.
+It has a section with `sectionType` `GIVEAWAY_SECTION` when a giveaway is active, which the bot reads out.
+GOG can add that section before the giveaway goes live, so the bot also fetches the [homepage](https://www.gog.com/en) and posts only when it contains `id="giveaway"`.
 
 #### Steam
 

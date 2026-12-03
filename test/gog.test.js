@@ -4,8 +4,10 @@ import { fetchGiveaway } from '../src/gog.js'
 
 const fakeFetch = (responses) => async (url) => {
   const body = responses.find(([match]) => url.includes(match))?.[1]
-  return { ok: !!body, status: body ? 200 : 404, json: async () => body }
+  return { ok: !!body, status: body ? 200 : 404, json: async () => body, text: async () => body }
 }
+
+const LIVE_HOMEPAGE = ['www.gog.com/en', '<div id="giveaway"></div>']
 
 test('returns null without a giveaway section', async () => {
   const fetchFn = fakeFetch([['/pages/2f?', { sections: [{ sectionType: 'PRODUCTS_SECTION', sectionId: 'x' }] }]])
@@ -21,6 +23,7 @@ test('returns the giveaway product', async () => {
       },
     }],
     ['/pages/2f?', { sections: [{ sectionType: 'GIVEAWAY_SECTION', sectionId: 'abc' }] }],
+    LIVE_HOMEPAGE,
   ])
 
   assert.deepEqual(await fetchGiveaway(fetchFn), {
@@ -36,10 +39,16 @@ test('throws on HTTP errors', async () => {
   await assert.rejects(fetchGiveaway(fakeFetch([])), /GOG request failed: 404/)
 })
 
-const withSection = (properties) => fakeFetch([
+const withSection = (properties, homepage = LIVE_HOMEPAGE) => fakeFetch([
   ['/sections/abc', { properties }],
   ['/pages/2f?', { sections: [{ sectionType: 'GIVEAWAY_SECTION', sectionId: 'abc' }] }],
+  homepage,
 ])
+
+test('returns null while the homepage does not show the giveaway yet', async () => {
+  const properties = { product: { id: '42', title: 'Some Game', slug: 'some_game' } }
+  assert.equal(await fetchGiveaway(withSection(properties, ['www.gog.com/en', '<html></html>'])), null)
+})
 
 test('throws when the page has no sections list', async () => {
   await assert.rejects(fetchGiveaway(fakeFetch([['/pages/2f?', {}]])), /no sections list/)
