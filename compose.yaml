@@ -5,7 +5,5 @@ services:
     restart: unless-stopped
     init: true
     volumes:
-      - data:/data
-
-volumes:
-  data:
+      # The container runs as uid 1000 (node), so ./data must be writable by it.
+      - ./data:/data

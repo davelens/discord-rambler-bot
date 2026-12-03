@@ -5,7 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY src ./src
 
-# The named volume inherits this ownership, so the non-root user can write to it.
+# Owned by the non-root user, for runs without the ./data bind mount.
 RUN mkdir /data && chown node:node /data
 USER node
 ENV DATA_FILE=/data/data.json

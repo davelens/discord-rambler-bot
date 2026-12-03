@@ -10,6 +10,10 @@
 3. `npm install`, `cp .env.example .env`, fill in `DISCORD_TOKEN`.
 4. `npm start`
 
+Or with Docker: `mkdir data && sudo chown 1000:1000 data`, then `docker compose up -d --build`. The container runs as uid 1000, and keeps its `data.json` in `./data`.
+
+`data.json` can be edited by hand, but stop the bot first (`docker compose stop`): the bot keeps the file in memory and overwrites it on the next post or command.
+
 ## Usage
 
 Members with `Manage Server`-permissions can run:
