@@ -9,5 +9,6 @@ COPY src ./src
 RUN mkdir /data && chown node:node /data
 USER node
 ENV DATA_FILE=/data/data.json
+ENV REVIEWS_FILE=/data/reviews.json
 
 CMD ["node", "src/index.js"]

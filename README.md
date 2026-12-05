@@ -10,7 +10,7 @@
 3. `npm install`, `cp .env.example .env`, fill in `DISCORD_TOKEN`.
 4. `npm start`
 
-Or with Docker: `mkdir data && sudo chown 1000:1000 data`, then `docker compose up -d --build`. The container runs as uid 1000, and keeps its `data.json` in `./data`.
+Or with Docker: `mkdir data && sudo chown 1000:1000 data`, then `docker compose up -d --build`. The container runs as uid 1000, and keeps its `data.json` and `reviews.json` in `./data`.
 
 `data.json` can be edited by hand, but stop the bot first (`docker compose stop`): the bot keeps the file in memory and overwrites it on the next post or command.
 
@@ -26,12 +26,18 @@ Members with `Manage Server`-permissions can run:
 - `/steam-free-weekends off`: stop posting Steam free weekends
 - `/steam-events set channel:#steam-events`: post each official Steam event there when it starts; the bot then asks if it should also post third-party sales events (pick in the menu, then Save)
 - `/steam-events off`: stop posting Steam events
+- `/refresh-review-cache`: read the review index again now, instead of waiting for the daily refresh
 
-Everyone can run `/steam-calendar` to show the upcoming Steam sales, Fests and Next Fests.
+Everyone can run:
+
+- `/steam-calendar`: show the upcoming Steam sales, Fests and Next Fests
+- `/review game:<title> [number:<n>]`: link the latest review of a game, or review `n` (1 is the oldest)
+- `/tier-list game:<title>`: link each list that mentions a game
 
 Polling to GOG and Steam happens every 30 minutes.
 Each giveaway is posted once per server.
 Config lives in `data.json` (override with `DATA_FILE`).
+The review index is cached in `reviews.json` (override with `REVIEWS_FILE`), and refreshed when it is older than 24 hours.
 
 ### How does it work?
 
@@ -61,6 +67,11 @@ That app name can be an internal one (`VR Forever Advertising App`). When the me
 These messages announce Steam's own events, but also third-party sales events that a publisher or partner hosts on Steam (for example VR Forever, hosted by Creature and Future Friends Games).
 An event is official when its app name contains the name of an event on the [Steam calendar](#steam-calendar): `Steam Black Friday 2026` contains `Black Friday 2026`. All other events are third-party sales events. A channel gets those only when they were picked in the question of its `set` command.
 This is confirmed for Black Friday 2026 and VR Forever only. It is unknown if every Fest gets such a message, and if its app name contains its name on the calendar; compare the posts with `/steam-calendar`.
+
+#### Review index
+
+[The index post](https://ramblingreviews.substack.com/p/index) lists each reviewed game as `Title: W1, W2, L1`. Each `W` links to a post with a review of the game, each `L` to a list that mentions it; the numbers go from oldest to newest.
+The bot reads each `<p><span>Title: </span><a>W1</a>...</p>` of the post into `reviews.json`. `/review` and `/tier-list` read only that file. When a refresh finds no games (for example because the format changed), it fails and the old file stays. The bot logs a warning when the number of games it read is not the number in the intro of the post.
 
 #### Steam calendar
 

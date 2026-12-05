@@ -1,8 +1,10 @@
 // The entry point: starts the bot and connects the other modules.
 //
 // - Log in to Discord, and register the commands from commands/ when ready.
-// - Send each slash command to its command module, with { subs, poll } as
-//   context. Errors are logged so that one command cannot stop the bot.
+// - Send each slash command and autocomplete to its command module, with
+//   { subs, poll, reviews } as context. Errors are logged so that one command
+//   cannot stop the bot.
+// - Refresh the review index (reviews.js) when it is older than 24 hours.
 // - Poll every feed in feeds.js each 30 minutes, and post each new
 //   announcement as an embed in the subscribed channels.
 // - Forget the subscriptions of a guild when the bot leaves it.
@@ -12,11 +14,14 @@
 import { Client, EmbedBuilder, Events, GatewayIntentBits, RESTJSONErrorCodes, time } from 'discord.js'
 import { loadCommands } from './commands.js'
 import { FEEDS } from './feeds.js'
+import { openReviews } from './reviews.js'
 import { openSubscriptions } from './subscriptions.js'
 
 const POLL_MS = 30 * 60 * 1000
+const REVIEWS_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 const subs = openSubscriptions(process.env.DATA_FILE ?? 'data.json')
+const reviews = openReviews(process.env.REVIEWS_FILE ?? 'reviews.json')
 const commands = await loadCommands()
 
 // Last-resort net: log instead of letting a stray rejection kill the bot.
@@ -32,6 +37,9 @@ client.once(Events.ClientReady, async (c) => {
 
   poll()
   setInterval(poll, POLL_MS)
+  refreshStaleReviews()
+  // Checked each poll, so a failed refresh is tried again in 30 minutes.
+  setInterval(refreshStaleReviews, POLL_MS)
 
   try {
     await c.application.commands.set([...commands.values()].map(({ data }) => data))
@@ -41,10 +49,13 @@ client.once(Events.ClientReady, async (c) => {
 })
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return
+  const command = commands.get(interaction.commandName)
+  const handle = interaction.isChatInputCommand() ? command?.execute
+    : interaction.isAutocomplete() ? command?.autocomplete
+    : null
 
   try {
-    await commands.get(interaction.commandName)?.execute(interaction, { subs, poll })
+    await handle?.(interaction, { subs, poll, reviews })
   } catch (err) {
     console.error(`Handling /${interaction.commandName} failed:`, err)
   }
@@ -64,6 +75,16 @@ const poll = async () => {
     } catch (err) {
       console.error(`${what} check failed:`, err)
     }
+  }
+}
+
+const refreshStaleReviews = async () => {
+  if (Date.now() - reviews.fetchedAt < REVIEWS_MAX_AGE_MS) return
+
+  try {
+    console.log(`Review index refreshed: ${await reviews.refresh()} games`)
+  } catch (err) {
+    console.error('Review index refresh failed:', err)
   }
 }
 

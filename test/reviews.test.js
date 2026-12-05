@@ -1,0 +1,81 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { openReviews, parseIndex } from '../src/reviews.js'
+
+const P = 'https://ramblingreviews.substack.com/p/'
+
+// The format of the Substack index page, cut down.
+const HTML = `<html><p>Not in the post</p><div class="available-content"><div class="body markup" dir="auto">
+<p>Alphabetical index of all 3 games we have reviewed.</p><h2 class="header-anchor-post">A</h2>
+<p><span>A Place for Every Potion: </span><a href="${P}fivemore">W1</a><span>, </span><a href="${P}unexpectedly">W2</a><span>, </span><a href="${P}tidying-games">L1</a></p>
+<p><span>ARCHIVIST: Tidy Up &amp; Sort: </span><a href="${P}enshroudednext">W1</a><span>, </span><a href="${P}tidying-games">L1</a><span>, </span><a href="${P}cozy">L2</a></p>
+<p><span>Aviarium: </span><a href="${P}terrarium-games">L1</a></p>
+</div></div></html>`
+
+const GAMES = [
+  { title: 'A Place for Every Potion', reviews: [`${P}fivemore`, `${P}unexpectedly`], lists: [`${P}tidying-games`] },
+  { title: 'ARCHIVIST: Tidy Up & Sort', reviews: [`${P}enshroudednext`], lists: [`${P}tidying-games`, `${P}cozy`] },
+  { title: 'Aviarium', reviews: [], lists: [`${P}terrarium-games`] },
+]
+
+const fakeFetch = (body) => async () => ({ ok: !!body, status: body ? 200 : 503, text: async () => body })
+const tmpFile = () => join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json')
+
+test('parseIndex reads each game with its reviews and lists in order', () => {
+  assert.deepEqual(parseIndex(HTML), GAMES)
+})
+
+test('parseIndex sorts links by their number', () => {
+  const html = `<div class="available-content"><p><span>X: </span><a href="${P}b">W2</a><span>, </span><a href="${P}a">W1</a></p>`
+  assert.deepEqual(parseIndex(html)[0].reviews, [`${P}a`, `${P}b`])
+})
+
+test('parseIndex throws when the page has no games', () => {
+  assert.throws(() => parseIndex('<div class="available-content"><p>Hi</p></div>'), /no games/)
+})
+
+test('refresh saves the games to the file, and a new instance reads them', async () => {
+  const file = tmpFile()
+  const reviews = openReviews(file, fakeFetch(HTML))
+  assert.equal(reviews.fetchedAt, 0)
+
+  assert.equal(await reviews.refresh(new Date('2026-12-05T10:00:00Z')), 3)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { fetchedAt: '2026-12-05T10:00:00.000Z', games: GAMES })
+
+  const reopened = openReviews(file, fakeFetch(null))
+  assert.equal(reopened.fetchedAt, Date.parse('2026-12-05T10:00:00Z'))
+  assert.equal(reopened.search('aviarium', 'lists')[0].title, 'Aviarium')
+})
+
+test('a failed refresh keeps the old games', async () => {
+  const file = tmpFile()
+  await openReviews(file, fakeFetch(HTML)).refresh()
+  const reviews = openReviews(file, fakeFetch('<html>changed</html>'))
+
+  await assert.rejects(reviews.refresh(), /no games/)
+  assert.equal(reviews.search('potion', 'reviews').length, 1)
+  await assert.rejects(openReviews(file, fakeFetch(null)).refresh(), /503/)
+})
+
+test('search matches part of the title, without case, and only games of that kind', async () => {
+  const reviews = openReviews(tmpFile(), fakeFetch(HTML))
+  await reviews.refresh()
+  const titles = (query, kind) => reviews.search(query, kind).map((g) => g.title)
+
+  assert.deepEqual(titles('', 'reviews'), ['A Place for Every Potion', 'ARCHIVIST: Tidy Up & Sort'])
+  assert.deepEqual(titles('TIDY', 'reviews'), ['ARCHIVIST: Tidy Up & Sort'])
+  assert.deepEqual(titles('aviarium', 'reviews'), [])
+  assert.deepEqual(titles('a', 'lists'), GAMES.map((g) => g.title))
+})
+
+test('search gives only the exact title when there is one', () => {
+  const html = `<div class="available-content"><p><span>Enshrouded: </span><a href="${P}a">W1</a></p><p><span>Enshrouded 2: </span><a href="${P}b">W1</a></p>`
+  const reviews = openReviews(tmpFile(), fakeFetch(html))
+  return reviews.refresh().then(() => {
+    assert.deepEqual(reviews.search('enshrouded', 'reviews').map((g) => g.title), ['Enshrouded'])
+    assert.equal(reviews.search('enshr', 'reviews').length, 2)
+  })
+})

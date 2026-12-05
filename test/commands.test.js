@@ -6,7 +6,7 @@ import { FEEDS } from '../src/feeds.js'
 test('loads every command file, with a command for each feed', async () => {
   const commands = await loadCommands()
   const feedCommands = Object.values(FEEDS).map(({ command }) => command)
-  assert.deepEqual([...commands.keys()].sort(), [...feedCommands, 'steam-calendar'].sort())
+  assert.deepEqual([...commands.keys()].sort(), [...feedCommands, 'steam-calendar', 'review', 'tier-list', 'refresh-review-cache'].sort())
 
   for (const command of commands.values()) assert.equal(typeof command.execute, 'function')
 })

@@ -3,4 +3,6 @@ node_modules/
 .env
 data.json
 data.json.tmp
+reviews.json
+reviews.json.tmp
 data/
