@@ -37,7 +37,7 @@ export default {
     }
 
     await interaction.reply({
-      content: `**${escapeMarkdown(game.title)}**\n${game.reviews[number - 1]}`,
+      content: `**${escapeMarkdown(game.title)}**\nMentioned in the following post:\n${game.reviews[number - 1]}`,
       allowedMentions: { parse: [] },
     })
   },

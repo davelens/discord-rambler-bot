@@ -46,8 +46,8 @@ const run = async (command, options, reviews) => {
 }
 
 test('/review links the latest review by default, or the chosen one', async () => {
-  assert.equal((await run(review, { game: 'enshrouded' }))[0].content, `**Enshrouded**\n${P}enshroudednext`)
-  assert.equal((await run(review, { game: 'Enshrouded', number: 1 }))[0].content, `**Enshrouded**\n${P}coop`)
+  assert.equal((await run(review, { game: 'enshrouded' }))[0].content, `**Enshrouded**\nMentioned in the following post:\n${P}enshroudednext`)
+  assert.equal((await run(review, { game: 'Enshrouded', number: 1 }))[0].content, `**Enshrouded**\nMentioned in the following post:\n${P}coop`)
 })
 
 test('/review tells when the number is too high', async () => {
@@ -57,7 +57,7 @@ test('/review tells when the number is too high', async () => {
 })
 
 test('/review shows the only review of a game, whatever the number', async () => {
-  assert.equal((await run(review, { game: 'enshrouded 2', number: 3 }))[0].content, `**Enshrouded 2**\n${P}two`)
+  assert.equal((await run(review, { game: 'enshrouded 2', number: 3 }))[0].content, `**Enshrouded 2**\nMentioned in the following post:\n${P}two`)
 })
 
 test('/review leaves out games that are only in lists', async () => {
