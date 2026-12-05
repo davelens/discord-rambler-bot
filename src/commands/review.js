@@ -3,7 +3,7 @@
 // - Find the game in the review index; games that are only in lists do not
 //   count.
 // - Reply with the title and the link to the latest review, or to review
-//   `number:` (1 is the oldest).
+//   `number:` (1 is the oldest). A game with one review ignores `number:`.
 import { MessageFlags, SlashCommandBuilder, escapeMarkdown } from 'discord.js'
 import { autocompleteGames, findGame, gameOption } from '../game-option.js'
 
@@ -27,11 +27,11 @@ export default {
     if (!game) return
 
     const count = game.reviews.length
-    const number = interaction.options.getInteger('number') ?? count
+    const number = count === 1 ? 1 : interaction.options.getInteger('number') ?? count
 
     if (number > count) {
       return interaction.reply({
-        content: `${game.title} has ${count} review${count === 1 ? '' : 's'}. Pick a number from 1 to ${count}.`,
+        content: `${game.title} has ${count} reviews. Pick a number from 1 to ${count}.`,
         flags: MessageFlags.Ephemeral,
       })
     }

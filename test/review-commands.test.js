@@ -56,6 +56,10 @@ test('/review tells when the number is too high', async () => {
   assert.ok(r.flags)
 })
 
+test('/review shows the only review of a game, whatever the number', async () => {
+  assert.equal((await run(review, { game: 'enshrouded 2', number: 3 }))[0].content, `**Enshrouded 2**\n${P}two`)
+})
+
 test('/review leaves out games that are only in lists', async () => {
   assert.match((await run(review, { game: 'aviarium' }))[0].content, /No review found for "aviarium"/)
 })
