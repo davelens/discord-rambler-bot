@@ -71,6 +71,25 @@ test('search matches part of the title, without case, and only games of that kin
   assert.deepEqual(titles('a', 'lists'), GAMES.map((g) => g.title))
 })
 
+test('fuzzySearch finds titles with typos, parts of words and words in any order, best first', async () => {
+  const titles = ['Enshrouded', 'A Place for Every Potion', 'Potion Permit', 'Potions Galore', 'PowerWash Simulator 2', 'Alchemist Simulator']
+  const html = `<div class="available-content">${titles.map((t) => `<p><span>${t}: </span><a href="${P}x">W1</a></p>`).join('')}
+<p><span>Aviarium: </span><a href="${P}terrarium-games">L1</a></p>`
+  const reviews = openReviews(tmpFile(), fakeFetch(html))
+  await reviews.refresh()
+  const fuzzy = (query) => reviews.fuzzySearch(query, 'reviews').map((g) => g.title)
+
+  assert.deepEqual(fuzzy('enshruded'), ['Enshrouded'])
+  assert.deepEqual(fuzzy('potoin'), ['A Place for Every Potion', 'Potion Permit', 'Potions Galore'])
+  assert.deepEqual(fuzzy('potions'), ['Potions Galore', 'A Place for Every Potion', 'Potion Permit'])
+  assert.deepEqual(fuzzy('permit potion'), ['Potion Permit'])
+  assert.deepEqual(fuzzy('simulator powrwash'), ['PowerWash Simulator 2'])
+  assert.deepEqual(fuzzy('SIM'), ['Alchemist Simulator', 'PowerWash Simulator 2'])
+  assert.deepEqual(fuzzy('aviarium'), [])
+  assert.deepEqual(fuzzy('zzz'), [])
+  assert.deepEqual(fuzzy('  '), [])
+})
+
 test('search gives only the exact title when there is one', () => {
   const html = `<div class="available-content"><p><span>Enshrouded: </span><a href="${P}a">W1</a></p><p><span>Enshrouded 2: </span><a href="${P}b">W1</a></p>`
   const reviews = openReviews(tmpFile(), fakeFetch(html))

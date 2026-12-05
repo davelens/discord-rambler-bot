@@ -34,6 +34,7 @@ Everyone can run:
 - `/steam-calendar`: show the upcoming Steam sales, Fests and Next Fests
 - `/review game:<title> [number:<n>]`: link the latest review of a game, or review `n` (1 is the oldest)
 - `!review <title> [n]`: the same, in a normal message so that everyone sees the trigger. A number at the end is the review number, unless the full text is part of a title (such as `PowerWash Simulator 2`)
+- `!search-reviews <text>`: list at most 10 reviewed games that match the text, best match first. Typos, parts of words and any word order are OK (`potoin`, `simulator powrwash`)
 - `/tier-list game:<title>`: link each list that mentions a game
 
 Polling to GOG and Steam happens every 30 minutes.

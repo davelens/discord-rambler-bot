@@ -48,7 +48,7 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(refreshStaleReviews, POLL_MS)
 
   try {
-    await c.application.commands.set([...commands.values()].map(({ data }) => data))
+    await c.application.commands.set([...commands.values()].filter(({ data }) => data).map(({ data }) => data))
   } catch (err) {
     console.error('Registering slash commands failed:', err)
   }
