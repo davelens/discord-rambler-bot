@@ -2,6 +2,8 @@
 //
 // - Import each .js file in commands/. Each file default-exports
 //   { data, execute(interaction, ctx) }, where data is a SlashCommandBuilder.
+//   Optionally also autocomplete(interaction, ctx), and message(message, text,
+//   ctx) for the `!<name> <text>` form.
 // - Return them in a Map with the command name as key, so that index.js can
 //   register them and send each interaction to its command.
 // - Stop with an error when two files use the same command name.

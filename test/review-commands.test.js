@@ -68,6 +68,30 @@ test('/review asks which game when more than one matches', async () => {
   assert.equal((await run(review, { game: 'enshr' }))[0].content, 'More than one game matches "enshr":\n* Enshrouded\n* Enshrouded 2')
 })
 
+// Runs `!review <text>`.
+const say = async (text) => {
+  const replies = []
+  await review.message({ reply: async (r) => { replies.push(r) } }, text, { reviews: await openFake() })
+  return replies[0]
+}
+
+test('!review replies like /review, without pings', async () => {
+  const r = await say('Enshrouded')
+  assert.equal(r.content, `**Enshrouded**\nMentioned in the following post:\n${P}enshroudednext`)
+  assert.deepEqual(r.allowedMentions, { parse: [], repliedUser: false })
+  assert.match((await say('aviarium')).content, /No review found/)
+})
+
+test('!review reads a number at the end as the review number, unless it is part of a title', async () => {
+  assert.match((await say('enshrouded 1')).content, /\/p\/coop$/)
+  assert.match((await say('Enshrouded 2')).content, /\/p\/two$/)
+  assert.match((await say('enshrouded 0')).content, /No review found for "enshrouded 0"/)
+})
+
+test('!review without a game tells how to use it', async () => {
+  assert.equal((await say('')).content, 'Use: `!review <game> [number]`')
+})
+
 test('/tier-list links each list with a "* " prefix', async () => {
   assert.equal((await run(tierList, { game: 'enshrouded' }))[0].content, `**Enshrouded**\n* ${P}survival\n* ${P}coop-list`)
   assert.match((await run(tierList, { game: 'enshrouded 2' }))[0].content, /No tier list found/)

@@ -2,7 +2,7 @@
 //
 // - Find the game in the review index; games without lists do not count.
 // - Reply with the title and one "* " line per list.
-import { SlashCommandBuilder, escapeMarkdown } from 'discord.js'
+import { MessageFlags, SlashCommandBuilder, escapeMarkdown } from 'discord.js'
 import { autocompleteGames, findGame, gameOption } from '../game-option.js'
 
 export default {
@@ -14,9 +14,9 @@ export default {
   autocomplete: autocompleteGames('lists'),
 
   execute: async (interaction, { reviews }) => {
-    const game = await findGame(interaction, reviews, 'lists', 'tier list')
+    const { game, error } = findGame(reviews, interaction.options.getString('game', true), 'lists', 'tier list')
 
-    if (!game) return
+    if (error) return interaction.reply({ content: error, flags: MessageFlags.Ephemeral })
 
     await interaction.reply({
       content: `**${escapeMarkdown(game.title)}**\n${game.lists.map((url) => `* ${url}`).join('\n')}`,

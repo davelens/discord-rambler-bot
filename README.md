@@ -2,11 +2,12 @@
 
 ## Setup
 
-1. Create an application at https://discord.com/developers/applications, add a bot, copy its token.
+1. Create an application at https://discord.com/developers/applications, add a bot, copy its token. Under Bot, turn on `Message Content Intent` (for `!review`); without it the bot cannot log in.
 2. Invite it with the `bot` and `applications.commands` scopes and these permissions:
     - `View Channel`
     - `Send Messages`
     - `Embed Links`
+    - `Read Message History` (to reply to `!review`)
 3. `npm install`, `cp .env.example .env`, fill in `DISCORD_TOKEN`.
 4. `npm start`
 
@@ -32,6 +33,7 @@ Everyone can run:
 
 - `/steam-calendar`: show the upcoming Steam sales, Fests and Next Fests
 - `/review game:<title> [number:<n>]`: link the latest review of a game, or review `n` (1 is the oldest)
+- `!review <title> [n]`: the same, in a normal message so that everyone sees the trigger. A number at the end is the review number, unless the full text is part of a title (such as `PowerWash Simulator 2`)
 - `/tier-list game:<title>`: link each list that mentions a game
 
 Polling to GOG and Steam happens every 30 minutes.

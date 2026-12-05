@@ -4,6 +4,8 @@
 // - Send each slash command and autocomplete to its command module, with
 //   { subs, poll, reviews } as context. Errors are logged so that one command
 //   cannot stop the bot.
+// - Send each message `!<command> <text>` to the `message` handler of that
+//   command, when it has one (such as !review).
 // - Refresh the review index (reviews.js) when it is older than 24 hours.
 // - Poll every feed in feeds.js each 30 minutes, and post each new
 //   announcement as an embed in the subscribed channels.
@@ -27,7 +29,11 @@ const commands = await loadCommands()
 // Last-resort net: log instead of letting a stray rejection kill the bot.
 process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err))
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] })
+// MessageContent is privileged: turn it on in the Developer Portal, or login
+// fails.
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+})
 
 // Without a listener, an emitted 'error' event throws and crashes the process.
 client.on(Events.Error, (err) => console.error('Discord client error:', err))
@@ -58,6 +64,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await handle?.(interaction, { subs, poll, reviews })
   } catch (err) {
     console.error(`Handling /${interaction.commandName} failed:`, err)
+  }
+})
+
+client.on(Events.MessageCreate, async (message) => {
+  const [, name, text] = message.content.match(/^!(\S+)\s*(.*)$/s) ?? []
+  const handle = commands.get(name?.toLowerCase())?.message
+
+  if (message.author.bot || !handle) return
+
+  try {
+    await handle(message, text, { subs, poll, reviews })
+  } catch (err) {
+    console.error(`Handling !${name} failed:`, err)
   }
 })
 
