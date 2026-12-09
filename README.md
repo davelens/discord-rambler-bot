@@ -80,6 +80,8 @@ The bot reads each `<p><span>Title: </span><a>W1</a>...</p>` of the post into `r
 
 The tier lists come from [the Tier lists tag page](https://ramblingreviews.substack.com/t/lists), which embeds its posts as JSON (`script#preloads-json`, `tagPagePreloads.posts`). The bot keeps the title and link of each list, and keywords from the words of its title and subtitle without filler words (`games`, `where`, ...). The lists are in `reviews.json` too, and refresh with the index; when the page has no lists, the refresh fails and the old file stays. The page embeds only its first posts; when there are more lists than that, the bot must page through the archive API.
 
+A list link in the index to a page that is not on the tag page is fetched one time per refresh. When that page is gone (404 or 410, such as a list that was not published), the bot removes the link from its games and logs a warning. A failed request keeps the link.
+
 #### Steam calendar
 
 Valve lists its seasonal sales, Black Friday, themed Fests and Next Fests on [Upcoming Steam Events](https://partner.steamgames.com/doc/marketing/upcoming_events), a public Steamworks page.

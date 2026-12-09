@@ -6,6 +6,8 @@
 // - Read the "Tier lists" tag page, and get each list with its link and
 //   keywords from its title and subtitle (so "clearing" finds the clearing
 //   games list).
+// - Remove the list links of the games that go to a page that is gone (404),
+//   such as a list that was not published.
 // - Keep the games and lists in a JSON file, so that a restart does not need
 //   the pages. refresh() replaces the file; a failed refresh keeps the old
 //   games and lists.
@@ -141,6 +143,23 @@ const fetchPage = async (fetchFn, url) => {
   return res.text()
 }
 
+// True when the page at `url` is gone. A failed request is not, so that a
+// network problem does not remove good links.
+const isGone = (fetchFn, url) =>
+  fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) }).then(({ status }) => status === 404 || status === 410, () => false)
+
+// Removes the list links that are gone from `games`. Links to the lists on the
+// tier lists page are good, so only the other links are fetched.
+const dropGoneLists = async (fetchFn, games, lists) => {
+  const known = new Set(lists.map((l) => l.url))
+  const other = [...new Set(games.flatMap((g) => g.lists))].filter((url) => !known.has(url))
+  const flags = await Promise.all(other.map((url) => isGone(fetchFn, url)))
+  const gone = new Set(other.filter((_, i) => flags[i]))
+
+  for (const url of gone) console.warn(`Review index links to a list that is gone, so it was removed: ${url}`)
+  for (const game of games) game.lists = game.lists.filter((url) => !gone.has(url))
+}
+
 // Stored as: { fetchedAt: ISO date, games: [{ title, reviews, lists }],
 // lists: [{ title, url, keywords }] }
 export const openReviews = (file, fetchFn = fetch) => {
@@ -166,6 +185,7 @@ export const openReviews = (file, fetchFn = fetch) => {
         games: parseIndex(await fetchPage(fetchFn, INDEX_URL)),
         lists: parseLists(await fetchPage(fetchFn, LISTS_URL)),
       }
+      await dropGoneLists(fetchFn, fresh.games, fresh.lists)
       // Write-then-rename so a crash mid-write can't corrupt the file.
       writeFileSync(`${file}.tmp`, JSON.stringify(fresh, null, 2))
       renameSync(`${file}.tmp`, file)

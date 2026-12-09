@@ -72,6 +72,23 @@ test('refresh saves the games and lists to the file, and a new instance reads th
   assert.equal(reopened.searchLists('clearing')[0].url, `${P}clearing`)
 })
 
+test('refresh removes list links that are gone, but keeps them when the request fails', async () => {
+  const answer = (cozy) => async (url, opts) => {
+    if (url === `${P}cozy`) return cozy()
+    assert.notEqual(url, `${P}terrarium-games`, 'a list on the lists page is not fetched')
+    return fakeFetch(HTML)(url, opts)
+  }
+  const lists = async (cozy) => {
+    const reviews = openReviews(tmpFile(), answer(cozy))
+    await reviews.refresh()
+    return reviews.search('archivist', 'lists')[0].lists
+  }
+
+  assert.deepEqual(await lists(async () => ({ ok: false, status: 404 })), [`${P}tidying-games`])
+  assert.deepEqual(await lists(async () => { throw new Error('timeout') }), [`${P}tidying-games`, `${P}cozy`])
+  assert.deepEqual(await lists(async () => ({ ok: false, status: 503 })), [`${P}tidying-games`, `${P}cozy`])
+})
+
 test('a failed refresh keeps the old games and lists', async () => {
   const file = tmpFile()
   await openReviews(file, fakeFetch(HTML)).refresh()
