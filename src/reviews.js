@@ -11,9 +11,11 @@
 //   games and lists.
 // - search(): find games by part of their title, for /review and /tier-list.
 // - fuzzySearch(): find games with typos in the text too, for
-//   !search-reviews.
+//   !search-reviews and !search-tier-lists.
 // - searchLists(): find lists by part of their name or keywords, for the
 //   autocomplete of /tier-list.
+// - fuzzySearchTierLists(): find lists and games on lists with typos, for
+//   !search-tier-lists.
 //
 // index.js refreshes the file when it is older than 24 hours, and
 // /refresh-review-cache refreshes it at once.
@@ -114,6 +116,24 @@ const contains = (items, query) => {
   return exact ? [exact] : found
 }
 
+// Items with a similar word in the title or keywords for each word of
+// `query`, in any order. Best match first, then by title.
+const fuzzy = (items, query) => {
+  const q = words(query)
+
+  if (!q.length) return []
+
+  return items
+    .map((item) => {
+      const w = [...words(item.title), ...(item.keywords ?? [])]
+      const score = Math.min(...q.map((qw) => Math.max(0, ...w.map((tw) => similarity(qw, tw)))))
+      return { item, score }
+    })
+    .filter(({ score }) => score >= MIN_SIMILARITY)
+    .sort((a, b) => b.score - a.score || a.item.title.localeCompare(b.item.title))
+    .map(({ item }) => item)
+}
+
 const fetchPage = async (fetchFn, url) => {
   const res = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
 
@@ -159,22 +179,7 @@ export const openReviews = (file, fetchFn = fetch) => {
 
     // Games with links of `kind` that have a similar word for each word of
     // `query`, in any order. Best match first, then by title.
-    fuzzySearch: (query, kind) => {
-      const q = words(query)
-
-      if (!q.length) return []
-
-      return data.games
-        .filter((g) => g[kind].length)
-        .map((game) => {
-          const w = words(game.title)
-          const score = Math.min(...q.map((qw) => Math.max(0, ...w.map((tw) => similarity(qw, tw)))))
-          return { game, score }
-        })
-        .filter(({ score }) => score >= MIN_SIMILARITY)
-        .sort((a, b) => b.score - a.score || a.game.title.localeCompare(b.game.title))
-        .map(({ game }) => game)
-    },
+    fuzzySearch: (query, kind) => fuzzy(data.games.filter((g) => g[kind].length), query),
 
     // All lists: [{ title, url, keywords }].
     get lists() {
@@ -184,5 +189,9 @@ export const openReviews = (file, fetchFn = fetch) => {
     // Lists whose name contains `query`, or with keywords for each word of it,
     // like search().
     searchLists: (query) => contains(data.lists ?? [], query),
+
+    // Lists with a similar name or keyword, and games with lists with a similar
+    // title, together. Best match first, then by title.
+    fuzzySearchTierLists: (query) => fuzzy([...(data.lists ?? []), ...data.games.filter((g) => g.lists.length)], query),
   }
 }

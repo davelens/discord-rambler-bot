@@ -93,6 +93,8 @@ test('searchLists matches part of the name, or a keyword start for each word', a
   assert.deepEqual(titles('destr'), ['Clearing games tier list'])
   assert.deepEqual(titles('gather fight'), ['Survival games tier list'])
   assert.deepEqual(titles('gather garden'), [])
+  assert.deepEqual(reviews.fuzzySearchTierLists('critrs').map((l) => l.title), ['Terrarium games tier list'])
+  assert.deepEqual(reviews.fuzzySearchTierLists('aviarim').map((l) => l.title), ['Aviarium'])
 })
 
 test('search matches part of the title, without case, and only games of that kind', async () => {

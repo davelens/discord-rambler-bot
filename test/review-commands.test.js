@@ -103,10 +103,10 @@ test('/tier-list links a list by its full title or one full keyword, without cas
   assert.equal((await run(tierList, { name: ' Survival Games Tier List ' }))[0].content, `**Survival games tier list**\n${P}survival`)
 })
 
-test('/tier-list does not match parts of names', async () => {
+test('/tier-list does not match parts of names, and tells to search', async () => {
   for (const name of ['clear', 'build fight', 'enshr', 'survival games']) {
     const [r] = await run(tierList, { name })
-    assert.equal(r.content, `No tier list found for "${name}".`)
+    assert.equal(r.content, `No tier list found for "${name}". Use \`!search-tier-lists ${name}\` to find it.`)
     assert.ok(r.flags)
   }
 })

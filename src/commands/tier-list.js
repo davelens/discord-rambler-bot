@@ -2,7 +2,8 @@
 //
 // - Find a list or a game in the review index by its full title, or a list by
 //   one full keyword (such as "clearing"); without case. Games without lists
-//   do not count.
+//   do not count. Other text tells to use !search-tier-lists, which also
+//   finds parts of names and typos.
 // - For a list, reply with its name and link. For a game, reply with the
 //   title and one "* " line per list that mentions it.
 // - `!tier-list <list or game>` does the same in a normal message, so that the
@@ -25,7 +26,7 @@ const tierListReply = (reviews, query) => {
     return {
       error: tagged.length
         ? `More than one tier list has the keyword "${query}":\n${tagged.map((l) => `* ${l.title}`).join('\n')}`
-        : `No tier list found for "${query}".`,
+        : `No tier list found for "${query}". Use \`!search-tier-lists ${query}\` to find it.`,
     }
   }
 
