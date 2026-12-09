@@ -7,7 +7,7 @@ import review from '../src/commands/review.js'
 import tierList from '../src/commands/tier-list.js'
 import refresh from '../src/commands/refresh-review-cache.js'
 import { openReviews } from '../src/reviews.js'
-import { fakeFetch } from './fake-substack.js'
+import { fakeFetch, listsPage } from './fake-substack.js'
 
 const P = 'https://ramblingreviews.substack.com/p/'
 const HTML = `<div class="available-content">
@@ -91,9 +91,58 @@ test('!review without a game tells how to use it', async () => {
   assert.equal((await say('')).content, 'Use: `!review <game> [number]`')
 })
 
-test('/tier-list links each list with a "* " prefix', async () => {
-  assert.equal((await run(tierList, { game: 'enshrouded' }))[0].content, `**Enshrouded**\n* ${P}survival\n* ${P}coop-list`)
-  assert.match((await run(tierList, { game: 'enshrouded 2' }))[0].content, /No tier list found/)
+test('/tier-list links each list of a game with a "* " prefix', async () => {
+  assert.equal((await run(tierList, { name: 'enshrouded' }))[0].content, `**Enshrouded**\n* ${P}survival\n* ${P}coop-list`)
+  assert.match((await run(tierList, { name: 'enshrouded 2' }))[0].content, /No tier list found/)
+})
+
+test('/tier-list links a list by its full title or one full keyword, without case', async () => {
+  assert.equal((await run(tierList, { name: 'terrarium' }))[0].content, `**Terrarium games tier list**\n${P}terrarium-games`)
+  assert.equal((await run(tierList, { name: 'clearing' }))[0].content, `**Clearing games tier list**\n${P}clearing`)
+  assert.equal((await run(tierList, { name: 'Garden' }))[0].content, `**Terrarium games tier list**\n${P}terrarium-games`)
+  assert.equal((await run(tierList, { name: ' Survival Games Tier List ' }))[0].content, `**Survival games tier list**\n${P}survival`)
+})
+
+test('/tier-list does not match parts of names', async () => {
+  for (const name of ['clear', 'build fight', 'enshr', 'survival games']) {
+    const [r] = await run(tierList, { name })
+    assert.equal(r.content, `No tier list found for "${name}".`)
+    assert.ok(r.flags)
+  }
+})
+
+test('/tier-list prefers an exact game title over a keyword', async () => {
+  const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(`<div class="available-content">
+<p><span>Clearing Up: </span><a href="${P}clearing">L1</a></p>
+<p><span>Clearing: </span><a href="${P}clearing">L1</a></p>`))
+  await reviews.refresh()
+  assert.equal((await run(tierList, { name: 'clearing' }, reviews))[0].content, `**Clearing**\n* ${P}clearing`)
+})
+
+test('/tier-list asks which one when more than one list has the keyword', async () => {
+  const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(HTML, listsPage([
+    { title: 'Goblin games tier list.', subtitle: 'Build things.', canonical_url: `${P}goblins` },
+    { title: 'Survival games tier list.', subtitle: 'Build and fight.', canonical_url: `${P}survival` },
+  ])))
+  await reviews.refresh()
+  const [r] = await run(tierList, { name: 'build' }, reviews)
+  assert.equal(r.content, 'More than one tier list has the keyword "build":\n* Goblin games tier list\n* Survival games tier list')
+  assert.ok(r.flags)
+})
+
+// Runs `!tier-list <text>`.
+const sayTierList = async (text) => {
+  const replies = []
+  await tierList.message({ reply: async (r) => { replies.push(r) } }, text, { reviews: await openFake() })
+  return replies[0]
+}
+
+test('!tier-list replies like /tier-list, without pings', async () => {
+  const r = await sayTierList('clearing')
+  assert.equal(r.content, `**Clearing games tier list**\n${P}clearing`)
+  assert.deepEqual(r.allowedMentions, { parse: [], repliedUser: false })
+  assert.equal((await sayTierList('aviarium')).content, `**Aviarium**\n* ${P}terrarium-games`)
+  assert.equal((await sayTierList('')).content, 'Use: `!tier-list <list or game>`')
 })
 
 test('autocomplete suggests the games of the kind of the command', async () => {
@@ -104,7 +153,7 @@ test('autocomplete suggests the games of the kind of the command', async () => {
     return i.replies[0].map((c) => c.value)
   }
   assert.deepEqual(await suggest(review, ''), ['Enshrouded', 'Enshrouded 2'])
-  assert.deepEqual(await suggest(tierList, ''), ['Enshrouded', 'Aviarium'])
+  assert.deepEqual(await suggest(tierList, ''), ['Survival games tier list', 'Terrarium games tier list', 'Clearing games tier list', 'Enshrouded', 'Aviarium'])
 })
 
 test('/refresh-review-cache refreshes, and tells when it fails', async () => {

@@ -55,7 +55,7 @@ test('a file without lists is refreshed at once', async () => {
   const file = tmpFile()
   writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), games: GAMES }))
   assert.equal(openReviews(file).fetchedAt, 0)
-  assert.deepEqual(openReviews(file).lists, [])
+  assert.deepEqual(openReviews(file).searchLists('x'), [])
 })
 
 test('refresh saves the games and lists to the file, and a new instance reads them', async () => {
@@ -69,7 +69,7 @@ test('refresh saves the games and lists to the file, and a new instance reads th
   const reopened = openReviews(file, fakeFetch(null))
   assert.equal(reopened.fetchedAt, Date.parse('2026-12-05T10:00:00Z'))
   assert.equal(reopened.search('aviarium', 'lists')[0].title, 'Aviarium')
-  assert.deepEqual(reopened.lists, LISTS)
+  assert.equal(reopened.searchLists('clearing')[0].url, `${P}clearing`)
 })
 
 test('a failed refresh keeps the old games and lists', async () => {
@@ -81,7 +81,18 @@ test('a failed refresh keeps the old games and lists', async () => {
   assert.equal(reviews.search('potion', 'reviews').length, 1)
   await assert.rejects(openReviews(file, fakeFetch(null)).refresh(), /503/)
   await assert.rejects(openReviews(file, fakeFetch(HTML, listsPage([]))).refresh(), /no lists/)
-  assert.equal(openReviews(file).lists.length, 3)
+  assert.equal(openReviews(file).searchLists('').length, 3)
+})
+
+test('searchLists matches part of the name, or a keyword start for each word', async () => {
+  const reviews = openReviews(tmpFile(), fakeFetch(HTML))
+  await reviews.refresh()
+  const titles = (query) => reviews.searchLists(query).map((l) => l.title)
+
+  assert.deepEqual(titles('TERRARIUM GAMES'), ['Terrarium games tier list'])
+  assert.deepEqual(titles('destr'), ['Clearing games tier list'])
+  assert.deepEqual(titles('gather fight'), ['Survival games tier list'])
+  assert.deepEqual(titles('gather garden'), [])
 })
 
 test('search matches part of the title, without case, and only games of that kind', async () => {

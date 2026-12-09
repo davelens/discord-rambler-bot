@@ -12,6 +12,8 @@
 // - search(): find games by part of their title, for /review and /tier-list.
 // - fuzzySearch(): find games with typos in the text too, for
 //   !search-reviews.
+// - searchLists(): find lists by part of their name or keywords, for the
+//   autocomplete of /tier-list.
 //
 // index.js refreshes the file when it is older than 24 hours, and
 // /refresh-review-cache refreshes it at once.
@@ -100,6 +102,18 @@ const similarity = (q, w) =>
 // About one typo in 4 to 5 letters; words of 3 letters or less must be right.
 const MIN_SIMILARITY = 0.75
 
+// Items whose title contains `query`, without case, or with a keyword that
+// starts with each word of `query`. Only the exact title when there is one.
+const contains = (items, query) => {
+  const q = query.trim().toLowerCase()
+  const qw = words(q)
+  const found = items.filter((i) =>
+    i.title.toLowerCase().includes(q) || (qw.length && qw.every((w) => i.keywords?.some((k) => k.startsWith(w)))))
+  const exact = found.find((i) => i.title.toLowerCase() === q)
+
+  return exact ? [exact] : found
+}
+
 const fetchPage = async (fetchFn, url) => {
   const res = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
 
@@ -141,13 +155,7 @@ export const openReviews = (file, fetchFn = fetch) => {
 
     // Games with links of `kind` ('reviews' or 'lists') whose title contains
     // `query`, without case. Only the exact title when there is one.
-    search: (query, kind) => {
-      const q = query.trim().toLowerCase()
-      const games = data.games.filter((g) => g[kind].length && g.title.toLowerCase().includes(q))
-      const exact = games.find((g) => g.title.toLowerCase() === q)
-
-      return exact ? [exact] : games
-    },
+    search: (query, kind) => contains(data.games.filter((g) => g[kind].length), query),
 
     // Games with links of `kind` that have a similar word for each word of
     // `query`, in any order. Best match first, then by title.
@@ -172,5 +180,9 @@ export const openReviews = (file, fetchFn = fetch) => {
     get lists() {
       return data.lists ?? []
     },
+
+    // Lists whose name contains `query`, or with keywords for each word of it,
+    // like search().
+    searchLists: (query) => contains(data.lists ?? [], query),
   }
 }

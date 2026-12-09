@@ -35,7 +35,8 @@ Everyone can run:
 - `/review game:<title> [number:<n>]`: link the latest review of a game, or review `n` (1 is the oldest)
 - `!review <title> [n]`: the same, in a normal message so that everyone sees the trigger. A number at the end is the review number, unless the full text is part of a title (such as `PowerWash Simulator 2`)
 - `!search-reviews <text>`: list at most 10 reviewed games that match the text, best match first. Typos, parts of words and any word order are OK (`potoin`, `simulator powrwash`)
-- `/tier-list game:<title>`: link each list that mentions a game
+- `/tier-list name:<list or title>`: link a tier list by its full title or one full keyword (`clearing`, `aquarium`), or each list that mentions a game by its full title. Case does not matter; a part of a name does not match
+- `!tier-list <list or title>`: the same, in a normal message
 
 Polling to GOG and Steam happens every 30 minutes.
 Each giveaway is posted once per server.

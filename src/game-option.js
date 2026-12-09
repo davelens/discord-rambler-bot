@@ -1,5 +1,5 @@
-// The `game:` option of /review and /tier-list, which finds a game in the
-// review index (reviews.js).
+// The `game:` option of /review, which finds a game in the review index
+// (reviews.js).
 //
 // - gameOption: the option, with autocomplete.
 // - autocompleteGames(kind): suggests the games with links of that kind.
