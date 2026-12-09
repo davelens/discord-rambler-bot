@@ -76,6 +76,8 @@ This is confirmed for Black Friday 2026 and VR Forever only. It is unknown if ev
 [The index post](https://ramblingreviews.substack.com/p/index) lists each reviewed game as `Title: W1, W2, L1`. Each `W` links to a post with a review of the game, each `L` to a list that mentions it; the numbers go from oldest to newest.
 The bot reads each `<p><span>Title: </span><a>W1</a>...</p>` of the post into `reviews.json`. `/review` and `/tier-list` read only that file. When a refresh finds no games (for example because the format changed), it fails and the old file stays. The bot logs a warning when the number of games it read is not the number in the intro of the post.
 
+The tier lists come from [the Tier lists tag page](https://ramblingreviews.substack.com/t/lists), which embeds its posts as JSON (`script#preloads-json`, `tagPagePreloads.posts`). The bot keeps the title and link of each list, and keywords from the words of its title and subtitle without filler words (`games`, `where`, ...). The lists are in `reviews.json` too, and refresh with the index; when the page has no lists, the refresh fails and the old file stays. The page embeds only its first posts; when there are more lists than that, the bot must page through the archive API.
+
 #### Steam calendar
 
 Valve lists its seasonal sales, Black Friday, themed Fests and Next Fests on [Upcoming Steam Events](https://partner.steamgames.com/doc/marketing/upcoming_events), a public Steamworks page.

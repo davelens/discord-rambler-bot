@@ -6,7 +6,7 @@ import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommand
 export default {
   data: new SlashCommandBuilder()
     .setName('refresh-review-cache')
-    .setDescription('Read the Rambling Reviews index again for /review and /tier-list')
+    .setDescription('Read the Rambling Reviews index and tier lists again for /review and /tier-list')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild),
 
@@ -15,7 +15,8 @@ export default {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 
     try {
-      await interaction.editReply(`Read ${await reviews.refresh()} games from the review index.`)
+      const { games, lists } = await reviews.refresh()
+      await interaction.editReply(`Read ${games} games and ${lists} tier lists from Rambling Reviews.`)
     } catch (err) {
       console.error('Review index refresh failed:', err)
       await interaction.editReply('Could not read the review index, so the old cache stays. Try again later.')

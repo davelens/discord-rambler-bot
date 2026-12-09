@@ -3,8 +3,12 @@
 // - Read the index post on Substack, and get each game with the links to its
 //   reviews (W1, W2, ...) and the lists that mention it (L1, L2, ...), oldest
 //   first.
-// - Keep the games in a JSON file, so that a restart does not need the page.
-//   refresh() replaces the file; a failed refresh keeps the old games.
+// - Read the "Tier lists" tag page, and get each list with its link and
+//   keywords from its title and subtitle (so "clearing" finds the clearing
+//   games list).
+// - Keep the games and lists in a JSON file, so that a restart does not need
+//   the pages. refresh() replaces the file; a failed refresh keeps the old
+//   games and lists.
 // - search(): find games by part of their title, for /review and /tier-list.
 // - fuzzySearch(): find games with typos in the text too, for
 //   !search-reviews.
@@ -15,6 +19,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { decodeEntities } from './steam/calendar.js'
 
 export const INDEX_URL = 'https://ramblingreviews.substack.com/p/index'
+export const LISTS_URL = 'https://ramblingreviews.substack.com/t/lists'
 const TIMEOUT_MS = 30_000
 
 // Returns [{ title, reviews: [url], lists: [url] }], with the links of a kind
@@ -44,6 +49,31 @@ export const parseIndex = (html) => {
 const words = (text) =>
   text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').match(/[a-z0-9]+/g) ?? []
 
+// Words that tell nothing about one list, because they are in all of them or
+// are filler.
+const NOT_KEYWORDS = new Set([
+  'about', 'and', 'bunch', 'else', 'for', 'game', 'games', 'get', 'into', 'just', 'like', 'list', 'not', 'optional',
+  'other', 'out', 'putting', 'something', 'somewhere', 'the', 'their', 'them', 'tier', 'together', 'where', 'with',
+  'you', 'your',
+])
+
+// Returns [{ title, url, keywords: [word] }] for each post on the page.
+// Throws when the page has no lists.
+export const parseLists = (html) => {
+  // shortcut: the page embeds only its first posts as JSON; page through
+  // /api/v1/archive when there are more lists than the page shows.
+  const json = html.match(/<script[^>]*id="preloads-json"[^>]*>(.*?)<\/script>/s)?.[1]
+  const posts = json ? JSON.parse(json).tagPagePreloads?.posts ?? [] : []
+
+  if (!posts.length) throw new Error('Tier lists page has no lists')
+
+  return posts.map(({ title, subtitle, canonical_url }) => ({
+    title: title.trim().replace(/\.$/, ''),
+    url: canonical_url,
+    keywords: [...new Set(words(`${title} ${subtitle ?? ''}`))].filter((w) => w.length > 2 && !NOT_KEYWORDS.has(w)),
+  }))
+}
+
 // The number of letters to add, remove, change or swap with the next letter to
 // turn a into b (optimal string alignment distance).
 const distance = (a, b) => {
@@ -70,9 +100,17 @@ const similarity = (q, w) =>
 // About one typo in 4 to 5 letters; words of 3 letters or less must be right.
 const MIN_SIMILARITY = 0.75
 
-// Stored as: { fetchedAt: ISO date, games: [{ title, reviews, lists }] }
+const fetchPage = async (fetchFn, url) => {
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+
+  if (!res.ok) throw new Error(`Request for ${url} failed: ${res.status}`)
+  return res.text()
+}
+
+// Stored as: { fetchedAt: ISO date, games: [{ title, reviews, lists }],
+// lists: [{ title, url, keywords }] }
 export const openReviews = (file, fetchFn = fetch) => {
-  let data = { fetchedAt: null, games: [] }
+  let data = { fetchedAt: null, games: [], lists: [] }
 
   try {
     data = JSON.parse(readFileSync(file, 'utf8'))
@@ -81,23 +119,24 @@ export const openReviews = (file, fetchFn = fetch) => {
   }
 
   return {
-    // Milliseconds since the epoch, 0 when never fetched.
+    // Milliseconds since the epoch, 0 when never fetched. Also 0 for a file
+    // from before the lists were kept, so that it is refreshed at once.
     get fetchedAt() {
-      return Date.parse(data.fetchedAt) || 0
+      return (data.lists && Date.parse(data.fetchedAt)) || 0
     },
 
-    // Returns the number of games.
+    // Returns { games, lists } with the number of each.
     refresh: async (now = new Date()) => {
-      const res = await fetchFn(INDEX_URL, { signal: AbortSignal.timeout(TIMEOUT_MS) })
-
-      if (!res.ok) throw new Error(`Review index request failed: ${res.status}`)
-
-      const fresh = { fetchedAt: now.toISOString(), games: parseIndex(await res.text()) }
+      const fresh = {
+        fetchedAt: now.toISOString(),
+        games: parseIndex(await fetchPage(fetchFn, INDEX_URL)),
+        lists: parseLists(await fetchPage(fetchFn, LISTS_URL)),
+      }
       // Write-then-rename so a crash mid-write can't corrupt the file.
       writeFileSync(`${file}.tmp`, JSON.stringify(fresh, null, 2))
       renameSync(`${file}.tmp`, file)
       data = fresh
-      return data.games.length
+      return { games: data.games.length, lists: data.lists.length }
     },
 
     // Games with links of `kind` ('reviews' or 'lists') whose title contains
@@ -127,6 +166,11 @@ export const openReviews = (file, fetchFn = fetch) => {
         .filter(({ score }) => score >= MIN_SIMILARITY)
         .sort((a, b) => b.score - a.score || a.game.title.localeCompare(b.game.title))
         .map(({ game }) => game)
+    },
+
+    // All lists: [{ title, url, keywords }].
+    get lists() {
+      return data.lists ?? []
     },
   }
 }

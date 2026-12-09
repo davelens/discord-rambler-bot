@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import searchReviews from '../src/commands/search-reviews.js'
 import { openReviews } from '../src/reviews.js'
+import { fakeFetch } from './fake-substack.js'
 
 const P = 'https://ramblingreviews.substack.com/p/'
 
 const openFake = async (titles) => {
   const html = `<div class="available-content">${titles.map((t) => `<p><span>${t}: </span><a href="${P}x">W1</a></p>`).join('')}`
-  const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), async () => ({ ok: true, text: async () => html }))
+  const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(html))
   await reviews.refresh()
   return reviews
 }

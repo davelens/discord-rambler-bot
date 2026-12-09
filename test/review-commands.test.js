@@ -7,14 +7,13 @@ import review from '../src/commands/review.js'
 import tierList from '../src/commands/tier-list.js'
 import refresh from '../src/commands/refresh-review-cache.js'
 import { openReviews } from '../src/reviews.js'
+import { fakeFetch } from './fake-substack.js'
 
 const P = 'https://ramblingreviews.substack.com/p/'
 const HTML = `<div class="available-content">
 <p><span>Enshrouded: </span><a href="${P}coop">W1</a><span>, </span><a href="${P}enshroudednext">W2</a><span>, </span><a href="${P}survival">L1</a><span>, </span><a href="${P}coop-list">L2</a></p>
 <p><span>Enshrouded 2: </span><a href="${P}two">W1</a></p>
 <p><span>Aviarium: </span><a href="${P}terrarium-games">L1</a></p>`
-
-const fakeFetch = (body) => async () => ({ ok: !!body, status: body ? 200 : 503, text: async () => body })
 
 const openFake = async () => {
   const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(HTML))
@@ -110,7 +109,7 @@ test('autocomplete suggests the games of the kind of the command', async () => {
 
 test('/refresh-review-cache refreshes, and tells when it fails', async () => {
   const reviews = await openFake()
-  assert.equal((await run(refresh, {}, reviews))[0].content, 'Read 3 games from the review index.')
+  assert.equal((await run(refresh, {}, reviews))[0].content, 'Read 3 games and 3 tier lists from Rambling Reviews.')
 
   reviews.refresh = async () => { throw new Error('down') }
   assert.match((await run(refresh, {}, reviews))[0].content, /Could not read the review index/)

@@ -101,7 +101,8 @@ const refreshStaleReviews = async () => {
   if (Date.now() - reviews.fetchedAt < REVIEWS_MAX_AGE_MS) return
 
   try {
-    console.log(`Review index refreshed: ${await reviews.refresh()} games`)
+    const { games, lists } = await reviews.refresh()
+    console.log(`Review index refreshed: ${games} games, ${lists} tier lists`)
   } catch (err) {
     console.error('Review index refresh failed:', err)
   }

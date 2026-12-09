@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openReviews, parseIndex } from '../src/reviews.js'
+import { openReviews, parseIndex, parseLists } from '../src/reviews.js'
+import { LISTS_HTML, fakeFetch, listsPage } from './fake-substack.js'
 
 const P = 'https://ramblingreviews.substack.com/p/'
 
@@ -21,7 +22,11 @@ const GAMES = [
   { title: 'Aviarium', reviews: [], lists: [`${P}terrarium-games`] },
 ]
 
-const fakeFetch = (body) => async () => ({ ok: !!body, status: body ? 200 : 503, text: async () => body })
+const LISTS = [
+  { title: 'Survival games tier list', url: `${P}survival`, keywords: ['survival', 'gather', 'build', 'fight'] },
+  { title: 'Terrarium games tier list', url: `${P}terrarium-games`, keywords: ['terrarium', 'idle', 'critters', 'garden'] },
+  { title: 'Clearing games tier list', url: `${P}clearing`, keywords: ['clearing', 'empty', 'destroy'] },
+]
 const tmpFile = () => join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json')
 
 test('parseIndex reads each game with its reviews and lists in order', () => {
@@ -37,20 +42,37 @@ test('parseIndex throws when the page has no games', () => {
   assert.throws(() => parseIndex('<div class="available-content"><p>Hi</p></div>'), /no games/)
 })
 
-test('refresh saves the games to the file, and a new instance reads them', async () => {
+test('parseLists reads each list with its title, link and keywords', () => {
+  assert.deepEqual(parseLists(LISTS_HTML), LISTS)
+})
+
+test('parseLists throws when the page has no lists', () => {
+  assert.throws(() => parseLists(listsPage([])), /no lists/)
+  assert.throws(() => parseLists('<html></html>'), /no lists/)
+})
+
+test('a file without lists is refreshed at once', async () => {
+  const file = tmpFile()
+  writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), games: GAMES }))
+  assert.equal(openReviews(file).fetchedAt, 0)
+  assert.deepEqual(openReviews(file).lists, [])
+})
+
+test('refresh saves the games and lists to the file, and a new instance reads them', async () => {
   const file = tmpFile()
   const reviews = openReviews(file, fakeFetch(HTML))
   assert.equal(reviews.fetchedAt, 0)
 
-  assert.equal(await reviews.refresh(new Date('2026-12-05T10:00:00Z')), 3)
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { fetchedAt: '2026-12-05T10:00:00.000Z', games: GAMES })
+  assert.deepEqual(await reviews.refresh(new Date('2026-12-05T10:00:00Z')), { games: 3, lists: 3 })
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { fetchedAt: '2026-12-05T10:00:00.000Z', games: GAMES, lists: LISTS })
 
   const reopened = openReviews(file, fakeFetch(null))
   assert.equal(reopened.fetchedAt, Date.parse('2026-12-05T10:00:00Z'))
   assert.equal(reopened.search('aviarium', 'lists')[0].title, 'Aviarium')
+  assert.deepEqual(reopened.lists, LISTS)
 })
 
-test('a failed refresh keeps the old games', async () => {
+test('a failed refresh keeps the old games and lists', async () => {
   const file = tmpFile()
   await openReviews(file, fakeFetch(HTML)).refresh()
   const reviews = openReviews(file, fakeFetch('<html>changed</html>'))
@@ -58,6 +80,8 @@ test('a failed refresh keeps the old games', async () => {
   await assert.rejects(reviews.refresh(), /no games/)
   assert.equal(reviews.search('potion', 'reviews').length, 1)
   await assert.rejects(openReviews(file, fakeFetch(null)).refresh(), /503/)
+  await assert.rejects(openReviews(file, fakeFetch(HTML, listsPage([]))).refresh(), /no lists/)
+  assert.equal(openReviews(file).lists.length, 3)
 })
 
 test('search matches part of the title, without case, and only games of that kind', async () => {
