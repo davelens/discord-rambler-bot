@@ -4,7 +4,7 @@
 // - gameOption: the option, with autocomplete.
 // - autocompleteGames(kind): suggests the games with links of that kind.
 // - findGame(): finds the one game that matches the text of the member, or
-//   tells that none or more than one matched. Also used by !review.
+//   tells that none or more than one matched.
 
 // Discord's limits for autocomplete choices.
 const MAX_CHOICES = 25

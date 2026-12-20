@@ -1,13 +1,11 @@
-// The /tier-list command, and !tier-list: links tier lists to everyone.
+// The /tier-list command: links tier lists to everyone.
 //
 // - Find a list or a game in the review index by its full title, or a list by
 //   one full keyword (such as "clearing"); without case. Games without lists
-//   do not count. Other text tells to use !search-tier-lists, which also
-//   finds parts of names and typos.
+//   do not count. Other text tells to use !review, which also finds
+//   parts of names and typos.
 // - For a list, reply with its name and link. For a game, reply with the
 //   title and one "* " line per list that mentions it.
-// - `!tier-list <list or game>` does the same in a normal message, so that the
-//   trigger is visible.
 import { MessageFlags, SlashCommandBuilder, escapeMarkdown } from 'discord.js'
 
 // Discord's limits for autocomplete choices.
@@ -26,7 +24,7 @@ const tierListReply = (reviews, query) => {
     return {
       error: tagged.length
         ? `More than one tier list has the keyword "${query}":\n${tagged.map((l) => `* ${l.title}`).join('\n')}`
-        : `No tier list found for "${query}". Use \`!search-tier-lists ${query}\` to find it.`,
+        : `No tier list found for "${query}". Use \`!review ${query}\` to find it.`,
     }
   }
 
@@ -61,13 +59,5 @@ export default {
 
     if (error) return interaction.reply({ content: error, flags: MessageFlags.Ephemeral })
     await interaction.reply({ content, allowedMentions: { parse: [] } })
-  },
-
-  // `!tier-list <text>`; text is everything after "!tier-list".
-  message: async (message, text, { reviews }) => {
-    const query = text.trim()
-    const { content, error } = query ? tierListReply(reviews, query) : { error: 'Use: `!tier-list <list or game>`' }
-
-    await message.reply({ content: content ?? error, allowedMentions: { parse: [], repliedUser: false } })
   },
 }

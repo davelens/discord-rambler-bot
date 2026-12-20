@@ -4,11 +4,47 @@
 //   count.
 // - Reply with the title and the link to the latest review, or to review
 //   `number:` (1 is the oldest). A game with one review ignores `number:`.
-// - `!review <game> [number]` does the same in a normal message, so that the
-//   trigger is visible. A number at the end is the review number, unless the
-//   full text matches a title (such as "PowerWash Simulator 2").
+// - `!review <text>` is the only ! command. It finds tier lists, reviewed
+//   games and games on lists with find() of reviews.js, also with typos.
+//   For one result, reply with its links: a list, or the latest review and
+//   the lists of a game. For more, reply with at most 10 titles, best match
+//   first, each a link. Discord shows a preview only for a reply with one link.
 import { MessageFlags, SlashCommandBuilder, escapeMarkdown } from 'discord.js'
 import { autocompleteGames, findGame, gameOption } from '../game-option.js'
+
+const MAX_RESULTS = 10
+
+// Returns { content, links }: the text of the reply to `!review`, and the
+// number of links in it.
+const findReply = (reviews, query) => {
+  const found = reviews.find(query)
+  const link = (title, url) => `[${escapeMarkdown(title)}](${url})`
+
+  if (!found.length) return { content: `Nothing matches "${query}".`, links: 0 }
+
+  if (found.length > 1) {
+    const more = found.length > MAX_RESULTS ? `\n…and ${found.length - MAX_RESULTS} more.` : ''
+    const line = (i) => `* ${link(i.title, i.url ?? i.reviews.at(-1) ?? i.lists.at(-1))}`
+      + (i.url ? ' (tier list)' : i.reviews.length ? '' : ' (on a tier list)')
+    const shown = found.slice(0, MAX_RESULTS)
+
+    return { content: `Results for "${query}":\n${shown.map(line).join('\n')}${more}`, links: shown.length }
+  }
+
+  const [item] = found
+
+  if (item.url) return { content: `**${escapeMarkdown(item.title)}**\n${item.url}`, links: 1 }
+
+  // A list link of a game that is not on the tier lists page has no name.
+  const names = new Map(reviews.lists.map((l) => [l.url, l.title]))
+  const lines = [
+    ...item.reviews.slice(-1).map((url) => `Review: ${url}`),
+    ...(item.lists.length ? ['Tier lists:'] : []),
+    ...item.lists.map((url) => `* ${names.has(url) ? link(names.get(url), url) : url}`),
+  ]
+
+  return { content: `**${escapeMarkdown(item.title)}**\n${lines.join('\n')}`, links: Math.min(item.reviews.length, 1) + item.lists.length }
+}
 
 // Returns { content } or { error }.
 const reviewReply = (reviews, query, number) => {
@@ -53,13 +89,13 @@ export default {
 
   // `!review <text>`; text is everything after "!review".
   message: async (message, text, { reviews }) => {
-    let query = text.trim()
-    let number = null
-    const split = query.match(/^(.*\S)\s+([1-9]\d*)$/)
+    const query = text.trim()
+    const { content, links } = query ? findReply(reviews, query) : { content: 'Use: `!review <game or tier list>`', links: 0 }
 
-    if (split && !reviews.search(query, 'reviews').length) [query, number] = [split[1], Number(split[2])]
-
-    const { content, error } = query ? reviewReply(reviews, query, number) : { error: 'Use: `!review <game> [number]`' }
-    await message.reply({ content: content ?? error, allowedMentions: { parse: [], repliedUser: false } })
+    await message.reply({
+      content,
+      flags: links > 1 ? MessageFlags.SuppressEmbeds : undefined,
+      allowedMentions: { parse: [], repliedUser: false },
+    })
   },
 }

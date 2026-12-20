@@ -33,11 +33,8 @@ Everyone can run:
 
 - `/steam-calendar`: show the upcoming Steam sales, Fests and Next Fests
 - `/review game:<title> [number:<n>]`: link the latest review of a game, or review `n` (1 is the oldest)
-- `!review <title> [n]`: the same, in a normal message so that everyone sees the trigger. A number at the end is the review number, unless the full text is part of a title (such as `PowerWash Simulator 2`)
-- `!search-reviews <text>`: list at most 10 reviewed games that match the text, best match first. Typos, parts of words and any word order are OK (`potoin`, `simulator powrwash`)
-- `/tier-list name:<list or title>`: link a tier list by its full title or one full keyword (`clearing`, `aquarium`), or each list that mentions a game by its full title. Case does not matter; a part of a name does not match, so use `!search-tier-lists` for that
-- `!tier-list <list or title>`: the same, in a normal message
-- `!search-tier-lists <text>`: list at most 10 tier lists and games on tier lists that match the text, best match first, like `!search-reviews`. Each game shows the names of its lists
+- `/tier-list name:<list or title>`: link a tier list by its full title or one full keyword (`clearing`, `aquarium`), or each list that mentions a game by its full title. Case does not matter; a part of a name does not match, so use `!review` for that
+- `!review <text>`: find tier lists, reviewed games and games on tier lists, in a normal message so that everyone sees the trigger. A full title or a keyword of one list (`clearing`) gives that one; else typos, parts of words and any word order are OK (`code`, `simulator powrwash`). For one result, the reply links the list, or the latest review and the lists of the game. For more, it links at most 10 titles, best match first. Discord shows a link preview only when the reply has one link
 
 Polling to GOG and Steam happens every 30 minutes.
 Each giveaway is posted once per server.

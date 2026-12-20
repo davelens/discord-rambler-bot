@@ -12,12 +12,10 @@
 //   the pages. refresh() replaces the file; a failed refresh keeps the old
 //   games and lists.
 // - search(): find games by part of their title, for /review and /tier-list.
-// - fuzzySearch(): find games with typos in the text too, for
-//   !search-reviews and !search-tier-lists.
 // - searchLists(): find lists by part of their name or keywords, for the
 //   autocomplete of /tier-list.
-// - fuzzySearchTierLists(): find lists and games on lists with typos, for
-//   !search-tier-lists.
+// - find(): find lists and games by exact title or keyword, else with typos,
+//   for !review.
 //
 // index.js refreshes the file when it is older than 24 hours, and
 // /refresh-review-cache refreshes it at once.
@@ -197,10 +195,6 @@ export const openReviews = (file, fetchFn = fetch) => {
     // `query`, without case. Only the exact title when there is one.
     search: (query, kind) => contains(data.games.filter((g) => g[kind].length), query),
 
-    // Games with links of `kind` that have a similar word for each word of
-    // `query`, in any order. Best match first, then by title.
-    fuzzySearch: (query, kind) => fuzzy(data.games.filter((g) => g[kind].length), query),
-
     // All lists: [{ title, url, keywords }].
     get lists() {
       return data.lists ?? []
@@ -210,8 +204,16 @@ export const openReviews = (file, fetchFn = fetch) => {
     // like search().
     searchLists: (query) => contains(data.lists ?? [], query),
 
-    // Lists with a similar name or keyword, and games with lists with a similar
-    // title, together. Best match first, then by title.
-    fuzzySearchTierLists: (query) => fuzzy([...(data.lists ?? []), ...data.games.filter((g) => g.lists.length)], query),
+    // Lists and games with links: only the one with the exact title, or the
+    // only list with `query` as keyword. Else the ones with a similar word for
+    // each word of `query`, in any order; best match first, then by title.
+    find: (query) => {
+      const q = query.trim().toLowerCase()
+      const items = [...(data.lists ?? []), ...data.games.filter((g) => g.reviews.length || g.lists.length)]
+      const exact = items.find((i) => i.title.toLowerCase() === q)
+      const tagged = items.filter((i) => i.keywords?.includes(q))
+
+      return exact ? [exact] : tagged.length === 1 ? tagged : fuzzy(items, query)
+    },
   }
 }

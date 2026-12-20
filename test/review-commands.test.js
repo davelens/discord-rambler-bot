@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { MessageFlags } from 'discord.js'
 import { join } from 'node:path'
 import review from '../src/commands/review.js'
 import tierList from '../src/commands/tier-list.js'
@@ -74,21 +75,49 @@ const say = async (text) => {
   return replies[0]
 }
 
-test('!review replies like /review, without pings', async () => {
-  const r = await say('Enshrouded')
-  assert.equal(r.content, `**Enshrouded**\nMentioned in the following post:\n${P}enshroudednext`)
+test('!review links one result with a preview, without pings', async () => {
+  const r = await say('Enshrouded 2')
+  assert.equal(r.content, `**Enshrouded 2**\nReview: ${P}two`)
+  assert.equal(r.flags, undefined)
   assert.deepEqual(r.allowedMentions, { parse: [], repliedUser: false })
-  assert.match((await say('aviarium')).content, /No review found/)
+  assert.equal((await say('clearing')).content, `**Clearing games tier list**\n${P}clearing`)
+  assert.equal((await say('aviarium')).content, `**Aviarium**\nTier lists:\n* [Terrarium games tier list](${P}terrarium-games)`)
 })
 
-test('!review reads a number at the end as the review number, unless it is part of a title', async () => {
-  assert.match((await say('enshrouded 1')).content, /\/p\/coop$/)
-  assert.match((await say('Enshrouded 2')).content, /\/p\/two$/)
-  assert.match((await say('enshrouded 0')).content, /No review found for "enshrouded 0"/)
+test('!review links the latest review and the lists of one game, without previews', async () => {
+  const r = await say('enshrouded')
+  assert.equal(r.content, `**Enshrouded**\nReview: ${P}enshroudednext\nTier lists:\n* [Survival games tier list](${P}survival)\n* ${P}coop-list`)
+  assert.equal(r.flags, MessageFlags.SuppressEmbeds)
 })
 
-test('!review without a game tells how to use it', async () => {
-  assert.equal((await say('')).content, 'Use: `!review <game> [number]`')
+test('!review links each of more results, with typos, without previews', async () => {
+  const r = await say('enshruded')
+  assert.equal(r.content, `Results for "enshruded":\n* [Enshrouded](${P}enshroudednext)\n* [Enshrouded 2](${P}two)`)
+  assert.equal(r.flags, MessageFlags.SuppressEmbeds)
+  assert.equal((await say('terrarium aviarum')).content, 'Nothing matches "terrarium aviarum".')
+  assert.match((await say('gardne')).content, /^\*\*Terrarium games tier list\*\*/)
+})
+
+test('!review marks lists and games only on lists, and shows at most 10 results', async () => {
+  const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(`<div class="available-content">
+<p><span>Core Keeper: </span><a href="${P}core">W1</a></p>
+<p><span>Code Clearing: </span><a href="${P}clearing">L1</a></p>`, listsPage([
+    ...Array.from({ length: 10 }, (_, i) => ({ title: `Core list ${i}`, canonical_url: `${P}l${i}` })),
+  ])))
+  await reviews.refresh()
+  const replies = []
+  await review.message({ reply: async (r) => { replies.push(r) } }, 'code', { reviews })
+  assert.deepEqual(replies[0].content.split('\n').slice(0, 4), [
+    'Results for "code":',
+    `* [Code Clearing](${P}clearing) (on a tier list)`,
+    `* [Core Keeper](${P}core)`,
+    `* [Core list 0](${P}l0) (tier list)`,
+  ])
+  assert.match(replies[0].content, /\n\* \[Core list 7\]\S+ \(tier list\)\n…and 2 more\.$/)
+})
+
+test('!review without text tells how to use it', async () => {
+  assert.equal((await say('')).content, 'Use: `!review <game or tier list>`')
 })
 
 test('/tier-list links each list of a game with a "* " prefix', async () => {
@@ -106,7 +135,7 @@ test('/tier-list links a list by its full title or one full keyword, without cas
 test('/tier-list does not match parts of names, and tells to search', async () => {
   for (const name of ['clear', 'build fight', 'enshr', 'survival games']) {
     const [r] = await run(tierList, { name })
-    assert.equal(r.content, `No tier list found for "${name}". Use \`!search-tier-lists ${name}\` to find it.`)
+    assert.equal(r.content, `No tier list found for "${name}". Use \`!review ${name}\` to find it.`)
     assert.ok(r.flags)
   }
 })
@@ -128,21 +157,6 @@ test('/tier-list asks which one when more than one list has the keyword', async 
   const [r] = await run(tierList, { name: 'build' }, reviews)
   assert.equal(r.content, 'More than one tier list has the keyword "build":\n* Goblin games tier list\n* Survival games tier list')
   assert.ok(r.flags)
-})
-
-// Runs `!tier-list <text>`.
-const sayTierList = async (text) => {
-  const replies = []
-  await tierList.message({ reply: async (r) => { replies.push(r) } }, text, { reviews: await openFake() })
-  return replies[0]
-}
-
-test('!tier-list replies like /tier-list, without pings', async () => {
-  const r = await sayTierList('clearing')
-  assert.equal(r.content, `**Clearing games tier list**\n${P}clearing`)
-  assert.deepEqual(r.allowedMentions, { parse: [], repliedUser: false })
-  assert.equal((await sayTierList('aviarium')).content, `**Aviarium**\n* ${P}terrarium-games`)
-  assert.equal((await sayTierList('')).content, 'Use: `!tier-list <list or game>`')
 })
 
 test('autocomplete suggests the games of the kind of the command', async () => {
