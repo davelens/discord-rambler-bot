@@ -3,14 +3,15 @@
 // - Read the index post on Substack, and get each game with the links to its
 //   reviews (W1, W2, ...) and the lists that mention it (L1, L2, ...), oldest
 //   first.
-// - Read the "Tier lists" tag page, and get each list with its link and
-//   keywords from its title and subtitle (so "clearing" finds the clearing
-//   games list).
+// - Read all posts from the archive API, and keep the title of each post
+//   (for !review). Get each post with the "Tier lists" tag as a list, with
+//   its link and keywords from its title and subtitle (so "clearing" finds
+//   the clearing games list).
 // - Remove the list links of the games that go to a page that is gone (404),
 //   such as a list that was not published.
-// - Keep the games and lists in a JSON file, so that a restart does not need
-//   the pages. refresh() replaces the file; a failed refresh keeps the old
-//   games and lists.
+// - Keep the games, lists and titles in a JSON file, so that a restart does
+//   not need the pages. refresh() replaces the file; a failed refresh keeps
+//   the old data.
 // - search(): find games by part of their title, for /review and /tier-list.
 // - searchLists(): find lists by part of their name or keywords, for the
 //   autocomplete of /tier-list.
@@ -23,7 +24,8 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { decodeEntities } from './steam/calendar.js'
 
 export const INDEX_URL = 'https://ramblingreviews.substack.com/p/index'
-export const LISTS_URL = 'https://ramblingreviews.substack.com/t/lists'
+// The API gives at most 25 posts per request, and a cursor for the next ones.
+export const ARCHIVE_URL = 'https://ramblingreviews.substack.com/api/v1/archive?sort=new&limit=25'
 const TIMEOUT_MS = 30_000
 
 // Returns [{ title, reviews: [url], lists: [url] }], with the links of a kind
@@ -61,17 +63,14 @@ const NOT_KEYWORDS = new Set([
   'you', 'your',
 ])
 
-// Returns [{ title, url, keywords: [word] }] for each post on the page.
-// Throws when the page has no lists.
-export const parseLists = (html) => {
-  // shortcut: the page embeds only its first posts as JSON; page through
-  // /api/v1/archive when there are more lists than the page shows.
-  const json = html.match(/<script[^>]*id="preloads-json"[^>]*>(.*?)<\/script>/s)?.[1]
-  const posts = json ? JSON.parse(json).tagPagePreloads?.posts ?? [] : []
+// Returns [{ title, url, keywords: [word] }] for each archive post with the
+// "Tier lists" tag. Throws when there are none.
+export const parseLists = (posts) => {
+  const lists = posts.filter((p) => p.postTags?.some((t) => t.slug === 'lists'))
 
-  if (!posts.length) throw new Error('Tier lists page has no lists')
+  if (!lists.length) throw new Error('Archive has no tier lists')
 
-  return posts.map(({ title, subtitle, canonical_url }) => ({
+  return lists.map(({ title, subtitle, canonical_url }) => ({
     title: title.trim().replace(/\.$/, ''),
     url: canonical_url,
     keywords: [...new Set(words(`${title} ${subtitle ?? ''}`))].filter((w) => w.length > 2 && !NOT_KEYWORDS.has(w)),
@@ -146,10 +145,24 @@ const fetchPage = async (fetchFn, url) => {
 const isGone = (fetchFn, url) =>
   fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT_MS) }).then(({ status }) => status === 404 || status === 410, () => false)
 
-// Removes the list links that are gone from `games`. Links to the lists on the
-// tier lists page are good, so only the other links are fetched.
-const dropGoneLists = async (fetchFn, games, lists) => {
-  const known = new Set(lists.map((l) => l.url))
+// All archive posts, newest first.
+const fetchArchive = async (fetchFn) => {
+  const posts = []
+  let cursor = null
+
+  do {
+    const page = JSON.parse(await fetchPage(fetchFn, cursor ? `${ARCHIVE_URL}&cursor=${encodeURIComponent(cursor)}` : ARCHIVE_URL))
+    posts.push(...page.posts)
+    cursor = page.posts.length ? page.nextCursor : null
+  } while (cursor)
+
+  return posts
+}
+
+// Removes the list links that are gone from `games`. Links to the posts in
+// `titles` are good, so only the other links are fetched.
+const dropGoneLists = async (fetchFn, games, titles) => {
+  const known = new Set(Object.keys(titles))
   const other = [...new Set(games.flatMap((g) => g.lists))].filter((url) => !known.has(url))
   const flags = await Promise.all(other.map((url) => isGone(fetchFn, url)))
   const gone = new Set(other.filter((_, i) => flags[i]))
@@ -159,7 +172,7 @@ const dropGoneLists = async (fetchFn, games, lists) => {
 }
 
 // Stored as: { fetchedAt: ISO date, games: [{ title, reviews, lists }],
-// lists: [{ title, url, keywords }] }
+// lists: [{ title, url, keywords }], titles: { url: title } }
 export const openReviews = (file, fetchFn = fetch) => {
   let data = { fetchedAt: null, games: [], lists: [] }
 
@@ -171,19 +184,22 @@ export const openReviews = (file, fetchFn = fetch) => {
 
   return {
     // Milliseconds since the epoch, 0 when never fetched. Also 0 for a file
-    // from before the lists were kept, so that it is refreshed at once.
+    // from before the titles were kept, so that it is refreshed at once.
     get fetchedAt() {
-      return (data.lists && Date.parse(data.fetchedAt)) || 0
+      return (data.titles && Date.parse(data.fetchedAt)) || 0
     },
 
     // Returns { games, lists } with the number of each.
     refresh: async (now = new Date()) => {
+      const games = parseIndex(await fetchPage(fetchFn, INDEX_URL))
+      const posts = await fetchArchive(fetchFn)
       const fresh = {
         fetchedAt: now.toISOString(),
-        games: parseIndex(await fetchPage(fetchFn, INDEX_URL)),
-        lists: parseLists(await fetchPage(fetchFn, LISTS_URL)),
+        games,
+        lists: parseLists(posts),
+        titles: Object.fromEntries(posts.map((p) => [p.canonical_url, p.title])),
       }
-      await dropGoneLists(fetchFn, fresh.games, fresh.lists)
+      await dropGoneLists(fetchFn, fresh.games, fresh.titles)
       // Write-then-rename so a crash mid-write can't corrupt the file.
       writeFileSync(`${file}.tmp`, JSON.stringify(fresh, null, 2))
       renameSync(`${file}.tmp`, file)
@@ -198,6 +214,11 @@ export const openReviews = (file, fetchFn = fetch) => {
     // All lists: [{ title, url, keywords }].
     get lists() {
       return data.lists ?? []
+    },
+
+    // The title of each post: { url: title }.
+    get titles() {
+      return data.titles ?? {}
     },
 
     // Lists whose name contains `query`, or with keywords for each word of it,

@@ -8,7 +8,8 @@
 //   games and games on lists with find() of reviews.js, also with typos.
 //   For one result, reply with its links: a list, or the latest review and
 //   the lists of a game. For more, reply with at most 10 titles, best match
-//   first, each a link. Discord shows a preview only for a reply with one link.
+//   first, each a link, with the title of the post that a game links to.
+//   Discord shows a preview only for a reply with one link.
 import { MessageFlags, SlashCommandBuilder, escapeMarkdown } from 'discord.js'
 import { autocompleteGames, findGame, gameOption } from '../game-option.js'
 
@@ -19,13 +20,21 @@ const MAX_RESULTS = 10
 const findReply = (reviews, query) => {
   const found = reviews.find(query)
   const link = (title, url) => `[${escapeMarkdown(title)}](${url})`
+  // A link to a post that is not in the archive (anymore) has no title.
+  const { titles } = reviews
 
   if (!found.length) return { content: `Nothing matches "${query}".`, links: 0 }
 
   if (found.length > 1) {
     const more = found.length > MAX_RESULTS ? `\n…and ${found.length - MAX_RESULTS} more.` : ''
-    const line = (i) => `* ${link(i.title, i.url ?? i.reviews.at(-1) ?? i.lists.at(-1))}`
-      + (i.url ? ' (tier list)' : i.reviews.length ? '' : ' (on a tier list)')
+    const lists = new Set(reviews.lists.map((l) => l.url))
+    const line = (i) => {
+      if (i.url) return `* ${link(i.title, i.url)} (tier list)`
+
+      const url = i.reviews.at(-1) ?? i.lists.at(-1)
+      const post = titles[url] && ` (${lists.has(url) ? 'list' : 'post'}: ${escapeMarkdown(titles[url])})`
+      return `* ${link(i.title, url)}${post || ''}`
+    }
     const shown = found.slice(0, MAX_RESULTS)
 
     return { content: `Results for "${query}":\n${shown.map(line).join('\n')}${more}`, links: shown.length }
@@ -35,12 +44,10 @@ const findReply = (reviews, query) => {
 
   if (item.url) return { content: `**${escapeMarkdown(item.title)}**\n${item.url}`, links: 1 }
 
-  // A list link of a game that is not on the tier lists page has no name.
-  const names = new Map(reviews.lists.map((l) => [l.url, l.title]))
   const lines = [
     ...item.reviews.slice(-1).map((url) => `Review: ${url}`),
     ...(item.lists.length ? ['Tier lists:'] : []),
-    ...item.lists.map((url) => `* ${names.has(url) ? link(names.get(url), url) : url}`),
+    ...item.lists.map((url) => `* ${titles[url] ? link(titles[url], url) : url}`),
   ]
 
   return { content: `**${escapeMarkdown(item.title)}**\n${lines.join('\n')}`, links: Math.min(item.reviews.length, 1) + item.lists.length }

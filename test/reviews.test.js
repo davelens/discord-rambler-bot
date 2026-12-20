@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openReviews, parseIndex, parseLists } from '../src/reviews.js'
-import { LISTS_HTML, fakeFetch, listsPage } from './fake-substack.js'
+import { ARCHIVE_URL, openReviews, parseIndex, parseLists } from '../src/reviews.js'
+import { LIST_POSTS, archive, fakeFetch } from './fake-substack.js'
 
 const P = 'https://ramblingreviews.substack.com/p/'
 
@@ -42,20 +42,32 @@ test('parseIndex throws when the page has no games', () => {
   assert.throws(() => parseIndex('<div class="available-content"><p>Hi</p></div>'), /no games/)
 })
 
-test('parseLists reads each list with its title, link and keywords', () => {
-  assert.deepEqual(parseLists(LISTS_HTML), LISTS)
+test('parseLists reads each post with the Tier lists tag, with its title, link and keywords', () => {
+  assert.deepEqual(parseLists(JSON.parse(archive(LIST_POSTS, [{ title: 'Weekly', canonical_url: `${P}weekly` }])).posts), LISTS)
 })
 
-test('parseLists throws when the page has no lists', () => {
-  assert.throws(() => parseLists(listsPage([])), /no lists/)
-  assert.throws(() => parseLists('<html></html>'), /no lists/)
+test('parseLists throws when no post has the Tier lists tag', () => {
+  assert.throws(() => parseLists([]), /no tier lists/)
+  assert.throws(() => parseLists([{ title: 'Weekly', postTags: [{ slug: 'weekly' }] }]), /no tier lists/)
 })
 
-test('a file without lists is refreshed at once', async () => {
+test('a file without titles is refreshed at once', async () => {
   const file = tmpFile()
-  writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), games: GAMES }))
+  writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), games: GAMES, lists: LISTS }))
   assert.equal(openReviews(file).fetchedAt, 0)
-  assert.deepEqual(openReviews(file).searchLists('x'), [])
+  assert.deepEqual(openReviews(file).titles, {})
+})
+
+test('refresh reads all pages of the archive, and keeps the title of each post', async () => {
+  const pages = {
+    [ARCHIVE_URL]: archive(LIST_POSTS, [], 'a/b='),
+    [`${ARCHIVE_URL}&cursor=a%2Fb%3D`]: archive([], [{ title: 'Old game, new game!', canonical_url: `${P}old` }], 'c'),
+    [`${ARCHIVE_URL}&cursor=c`]: archive([]),
+  }
+  const reviews = openReviews(tmpFile(), async (url) => ({ ok: true, status: 200, text: async () => pages[url] ?? HTML }))
+  await reviews.refresh()
+  assert.equal(reviews.titles[`${P}old`], 'Old game, new game!')
+  assert.equal(reviews.titles[`${P}clearing`], 'Clearing games tier list.')
 })
 
 test('refresh saves the games and lists to the file, and a new instance reads them', async () => {
@@ -64,7 +76,12 @@ test('refresh saves the games and lists to the file, and a new instance reads th
   assert.equal(reviews.fetchedAt, 0)
 
   assert.deepEqual(await reviews.refresh(new Date('2026-12-05T10:00:00Z')), { games: 3, lists: 3 })
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { fetchedAt: '2026-12-05T10:00:00.000Z', games: GAMES, lists: LISTS })
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {
+    fetchedAt: '2026-12-05T10:00:00.000Z',
+    games: GAMES,
+    lists: LISTS,
+    titles: Object.fromEntries(LIST_POSTS.map((p) => [p.canonical_url, p.title])),
+  })
 
   const reopened = openReviews(file, fakeFetch(null))
   assert.equal(reopened.fetchedAt, Date.parse('2026-12-05T10:00:00Z'))
@@ -75,7 +92,7 @@ test('refresh saves the games and lists to the file, and a new instance reads th
 test('refresh removes list links that are gone, but keeps them when the request fails', async () => {
   const answer = (cozy) => async (url, opts) => {
     if (url === `${P}cozy`) return cozy()
-    assert.notEqual(url, `${P}terrarium-games`, 'a list on the lists page is not fetched')
+    assert.notEqual(url, `${P}terrarium-games`, 'a post in the archive is not fetched')
     return fakeFetch(HTML)(url, opts)
   }
   const lists = async (cozy) => {
@@ -97,7 +114,7 @@ test('a failed refresh keeps the old games and lists', async () => {
   await assert.rejects(reviews.refresh(), /no games/)
   assert.equal(reviews.search('potion', 'reviews').length, 1)
   await assert.rejects(openReviews(file, fakeFetch(null)).refresh(), /503/)
-  await assert.rejects(openReviews(file, fakeFetch(HTML, listsPage([]))).refresh(), /no lists/)
+  await assert.rejects(openReviews(file, fakeFetch(HTML, archive([]))).refresh(), /no tier lists/)
   assert.equal(openReviews(file).searchLists('').length, 3)
 })
 

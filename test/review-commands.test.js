@@ -8,7 +8,7 @@ import review from '../src/commands/review.js'
 import tierList from '../src/commands/tier-list.js'
 import refresh from '../src/commands/refresh-review-cache.js'
 import { openReviews } from '../src/reviews.js'
-import { fakeFetch, listsPage } from './fake-substack.js'
+import { fakeFetch, archive } from './fake-substack.js'
 
 const P = 'https://ramblingreviews.substack.com/p/'
 const HTML = `<div class="available-content">
@@ -81,12 +81,12 @@ test('!review links one result with a preview, without pings', async () => {
   assert.equal(r.flags, undefined)
   assert.deepEqual(r.allowedMentions, { parse: [], repliedUser: false })
   assert.equal((await say('clearing')).content, `**Clearing games tier list**\n${P}clearing`)
-  assert.equal((await say('aviarium')).content, `**Aviarium**\nTier lists:\n* [Terrarium games tier list](${P}terrarium-games)`)
+  assert.equal((await say('aviarium')).content, `**Aviarium**\nTier lists:\n* [Terrarium games tier list.](${P}terrarium-games)`)
 })
 
 test('!review links the latest review and the lists of one game, without previews', async () => {
   const r = await say('enshrouded')
-  assert.equal(r.content, `**Enshrouded**\nReview: ${P}enshroudednext\nTier lists:\n* [Survival games tier list](${P}survival)\n* ${P}coop-list`)
+  assert.equal(r.content, `**Enshrouded**\nReview: ${P}enshroudednext\nTier lists:\n* [Survival games tier list.](${P}survival)\n* ${P}coop-list`)
   assert.equal(r.flags, MessageFlags.SuppressEmbeds)
 })
 
@@ -98,19 +98,20 @@ test('!review links each of more results, with typos, without previews', async (
   assert.match((await say('gardne')).content, /^\*\*Terrarium games tier list\*\*/)
 })
 
-test('!review marks lists and games only on lists, and shows at most 10 results', async () => {
+test('!review tells which post or list each game links to, and shows at most 10 results', async () => {
   const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(`<div class="available-content">
 <p><span>Core Keeper: </span><a href="${P}core">W1</a></p>
-<p><span>Code Clearing: </span><a href="${P}clearing">L1</a></p>`, listsPage([
+<p><span>Code Clearing: </span><a href="${P}clearing">L1</a></p>`, archive([
+    { title: 'Clearing games tier list.', canonical_url: `${P}clearing` },
     ...Array.from({ length: 10 }, (_, i) => ({ title: `Core list ${i}`, canonical_url: `${P}l${i}` })),
-  ])))
+  ], [{ title: 'Core time!', canonical_url: `${P}core` }])))
   await reviews.refresh()
   const replies = []
   await review.message({ reply: async (r) => { replies.push(r) } }, 'code', { reviews })
   assert.deepEqual(replies[0].content.split('\n').slice(0, 4), [
     'Results for "code":',
-    `* [Code Clearing](${P}clearing) (on a tier list)`,
-    `* [Core Keeper](${P}core)`,
+    `* [Code Clearing](${P}clearing) (list: Clearing games tier list.)`,
+    `* [Core Keeper](${P}core) (post: Core time!)`,
     `* [Core list 0](${P}l0) (tier list)`,
   ])
   assert.match(replies[0].content, /\n\* \[Core list 7\]\S+ \(tier list\)\n…and 2 more\.$/)
@@ -149,7 +150,7 @@ test('/tier-list prefers an exact game title over a keyword', async () => {
 })
 
 test('/tier-list asks which one when more than one list has the keyword', async () => {
-  const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(HTML, listsPage([
+  const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(HTML, archive([
     { title: 'Goblin games tier list.', subtitle: 'Build things.', canonical_url: `${P}goblins` },
     { title: 'Survival games tier list.', subtitle: 'Build and fight.', canonical_url: `${P}survival` },
   ])))
