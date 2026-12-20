@@ -9,6 +9,7 @@
 //   For one result, reply with its links: a list, or the latest review and
 //   the lists of a game. For more, reply with at most 10 titles, best match
 //   first, each a link, with the title of the post that a game links to.
+//   A link of a game goes to its heading in the post, when there is one.
 //   Discord shows a preview only for a reply with one link.
 import { MessageFlags, SlashCommandBuilder, escapeMarkdown } from 'discord.js'
 import { autocompleteGames, findGame, gameOption } from '../game-option.js'
@@ -33,7 +34,7 @@ const findReply = (reviews, query) => {
 
       const url = i.reviews.at(-1) ?? i.lists.at(-1)
       const post = titles[url] && ` (${lists.has(url) ? 'list' : 'post'}: ${escapeMarkdown(titles[url])})`
-      return `* ${link(i.title, url)}${post || ''}`
+      return `* ${link(i.title, reviews.gameLink(i.title, url))}${post || ''}`
     }
     const shown = found.slice(0, MAX_RESULTS)
 
@@ -45,9 +46,9 @@ const findReply = (reviews, query) => {
   if (item.url) return { content: `**${escapeMarkdown(item.title)}**\n${item.url}`, links: 1 }
 
   const lines = [
-    ...item.reviews.slice(-1).map((url) => `Review: ${url}`),
+    ...item.reviews.slice(-1).map((url) => `Review: ${reviews.gameLink(item.title, url)}`),
     ...(item.lists.length ? ['Tier lists:'] : []),
-    ...item.lists.map((url) => `* ${titles[url] ? link(titles[url], url) : url}`),
+    ...item.lists.map((url) => `* ${titles[url] ? link(titles[url], reviews.gameLink(item.title, url)) : url}`),
   ]
 
   return { content: `**${escapeMarkdown(item.title)}**\n${lines.join('\n')}`, links: Math.min(item.reviews.length, 1) + item.lists.length }

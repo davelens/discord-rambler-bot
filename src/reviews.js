@@ -9,7 +9,8 @@
 //   the clearing games list).
 // - Remove the list links of the games that go to a page that is gone (404),
 //   such as a list that was not published.
-// - Keep the games, lists and titles in a JSON file, so that a restart does
+// - gameLink(): link to the heading of a game in a post, for !review.
+// - Keep the games, lists and posts in a JSON file, so that a restart does
 //   not need the pages. refresh() replaces the file; a failed refresh keeps
 //   the old data.
 // - search(): find games by part of their title, for /review and /tier-list.
@@ -76,6 +77,10 @@ export const parseLists = (posts) => {
     keywords: [...new Set(words(`${title} ${subtitle ?? ''}`))].filter((w) => w.length > 2 && !NOT_KEYWORDS.has(w)),
   }))
 }
+
+// The anchor that Substack gives a heading: "Bronzebeard’s Tavern & Co. 🍻"
+// to "bronzebeards-tavern-and-co".
+export const anchor = (title) => words(title.replace(/['’]/g, '').replace(/&/g, ' and ')).join('-')
 
 // The number of letters to add, remove, change or swap with the next letter to
 // turn a into b (optimal string alignment distance).
@@ -160,9 +165,9 @@ const fetchArchive = async (fetchFn) => {
 }
 
 // Removes the list links that are gone from `games`. Links to the posts in
-// `titles` are good, so only the other links are fetched.
-const dropGoneLists = async (fetchFn, games, titles) => {
-  const known = new Set(Object.keys(titles))
+// `posts` are good, so only the other links are fetched.
+const dropGoneLists = async (fetchFn, games, posts) => {
+  const known = new Set(Object.keys(posts))
   const other = [...new Set(games.flatMap((g) => g.lists))].filter((url) => !known.has(url))
   const flags = await Promise.all(other.map((url) => isGone(fetchFn, url)))
   const gone = new Set(other.filter((_, i) => flags[i]))
@@ -172,7 +177,7 @@ const dropGoneLists = async (fetchFn, games, titles) => {
 }
 
 // Stored as: { fetchedAt: ISO date, games: [{ title, reviews, lists }],
-// lists: [{ title, url, keywords }], titles: { url: title } }
+// lists: [{ title, url, keywords }], posts: { url: { id, title } } }
 export const openReviews = (file, fetchFn = fetch) => {
   let data = { fetchedAt: null, games: [], lists: [] }
 
@@ -184,9 +189,9 @@ export const openReviews = (file, fetchFn = fetch) => {
 
   return {
     // Milliseconds since the epoch, 0 when never fetched. Also 0 for a file
-    // from before the titles were kept, so that it is refreshed at once.
+    // from before the posts were kept, so that it is refreshed at once.
     get fetchedAt() {
-      return (data.titles && Date.parse(data.fetchedAt)) || 0
+      return (data.posts && Date.parse(data.fetchedAt)) || 0
     },
 
     // Returns { games, lists } with the number of each.
@@ -197,9 +202,9 @@ export const openReviews = (file, fetchFn = fetch) => {
         fetchedAt: now.toISOString(),
         games,
         lists: parseLists(posts),
-        titles: Object.fromEntries(posts.map((p) => [p.canonical_url, p.title])),
+        posts: Object.fromEntries(posts.map((p) => [p.canonical_url, { id: p.id, title: p.title }])),
       }
-      await dropGoneLists(fetchFn, fresh.games, fresh.titles)
+      await dropGoneLists(fetchFn, fresh.games, fresh.posts)
       // Write-then-rename so a crash mid-write can't corrupt the file.
       writeFileSync(`${file}.tmp`, JSON.stringify(fresh, null, 2))
       renameSync(`${file}.tmp`, file)
@@ -218,7 +223,15 @@ export const openReviews = (file, fetchFn = fetch) => {
 
     // The title of each post: { url: title }.
     get titles() {
-      return data.titles ?? {}
+      return Object.fromEntries(Object.entries(data.posts ?? {}).map(([url, p]) => [url, p.title]))
+    },
+
+    // The link to the heading of game `title` in the post at `url`. Substack
+    // opens the top of the post when it has no such heading, and the link is
+    // `url` for a post that is not in the archive.
+    gameLink: (title, url) => {
+      const id = data.posts?.[url]?.id
+      return id ? `${new URL(url).origin}/i/${id}/${anchor(title)}` : url
     },
 
     // Lists whose name contains `query`, or with keywords for each word of it,

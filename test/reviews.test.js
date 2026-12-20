@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ARCHIVE_URL, openReviews, parseIndex, parseLists } from '../src/reviews.js'
+import { ARCHIVE_URL, anchor, openReviews, parseIndex, parseLists } from '../src/reviews.js'
 import { LIST_POSTS, archive, fakeFetch } from './fake-substack.js'
 
 const P = 'https://ramblingreviews.substack.com/p/'
@@ -51,7 +51,20 @@ test('parseLists throws when no post has the Tier lists tag', () => {
   assert.throws(() => parseLists([{ title: 'Weekly', postTags: [{ slug: 'weekly' }] }]), /no tier lists/)
 })
 
-test('a file without titles is refreshed at once', async () => {
+test('anchor makes the slug that Substack gives a heading', () => {
+  assert.equal(anchor('Long Live My Lady! 🍻 Tavern Simulator'), 'long-live-my-lady-tavern-simulator')
+  assert.equal(anchor('Bronzebeard’s Tavern & Co.'), 'bronzebeards-tavern-and-co')
+  assert.equal(anchor("Brownie's Café"), 'brownies-cafe')
+})
+
+test('gameLink links the heading of a game in a post of the archive, else the post', async () => {
+  const reviews = openReviews(tmpFile(), fakeFetch(HTML, archive(LIST_POSTS, [{ id: 201591035, title: 'Happy!', canonical_url: `${P}happysharing` }])))
+  await reviews.refresh()
+  assert.equal(reviews.gameLink('Chocolate Factory Simulator', `${P}happysharing`), 'https://ramblingreviews.substack.com/i/201591035/chocolate-factory-simulator')
+  assert.equal(reviews.gameLink('Chocolate Factory Simulator', `${P}gone`), `${P}gone`)
+})
+
+test('a file without posts is refreshed at once', async () => {
   const file = tmpFile()
   writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), games: GAMES, lists: LISTS }))
   assert.equal(openReviews(file).fetchedAt, 0)
@@ -80,7 +93,7 @@ test('refresh saves the games and lists to the file, and a new instance reads th
     fetchedAt: '2026-12-05T10:00:00.000Z',
     games: GAMES,
     lists: LISTS,
-    titles: Object.fromEntries(LIST_POSTS.map((p) => [p.canonical_url, p.title])),
+    posts: Object.fromEntries(LIST_POSTS.map((p) => [p.canonical_url, { title: p.title }])),
   })
 
   const reopened = openReviews(file, fakeFetch(null))

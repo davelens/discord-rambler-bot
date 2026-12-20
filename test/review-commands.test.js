@@ -117,6 +117,17 @@ test('!review tells which post or list each game links to, and shows at most 10 
   assert.match(replies[0].content, /\n\* \[Core list 7\]\S+ \(tier list\)\n…and 2 more\.$/)
 })
 
+test('!review links the heading of the game in a post of the archive', async () => {
+  const reviews = openReviews(join(mkdtempSync(join(tmpdir(), 'reviews-')), 'reviews.json'), fakeFetch(HTML, archive([
+    { id: 7, title: 'Survival games tier list.', canonical_url: `${P}survival` },
+  ], [{ id: 8, title: 'Enshrouded next', canonical_url: `${P}enshroudednext` }])))
+  await reviews.refresh()
+  const replies = []
+  await review.message({ reply: async (r) => { replies.push(r) } }, 'enshrouded', { reviews })
+  assert.equal(replies[0].content, `**Enshrouded**\nReview: https://ramblingreviews.substack.com/i/8/enshrouded\nTier lists:\n`
+    + `* [Survival games tier list.](https://ramblingreviews.substack.com/i/7/enshrouded)\n* ${P}coop-list`)
+})
+
 test('!review without text tells how to use it', async () => {
   assert.equal((await say('')).content, 'Use: `!review <game or tier list>`')
 })
